@@ -1,79 +1,70 @@
 use iced::{
-    Element, Event, Length, Pixels, Point, Rectangle, Size, Vector,
+    Alignment, Element, Event, Length, Pixels, Point, Rectangle, Size, Vector,
     advanced::{
         Layout, Widget,
         layout::{self, Limits},
         mouse, overlay,
         widget::Tree,
     },
+    alignment::{Horizontal, Vertical},
     touch::{self, Finger},
 };
 
-/// Describes which edge of `anchor` the menu surface is attached to, and where along that edge it
-/// is placed.
+/// Describes where the menu surface is placed relative to its `anchor`.
 ///
-/// Variant names are `EdgePosition`:
-/// - `Edge` is the side of `anchor` the menu attaches to
-/// - `Position` is the menu's alignment along that edge
+/// Every variant except [`Center`](Placement::Center) attaches the surface to one edge of the
+/// anchor and takes an alignment along that edge:
 ///
-/// For example, [`TopLeft`](Placement::TopLeft) means the menu is attached to the top edge of
-/// `anchor` and aligned to the left. [`LeftTop`](Placement::LeftTop) means it is attached to the
-/// left edge and aligned to the top.
-#[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
+/// - [`Top`](Placement::Top) and [`Bottom`](Placement::Bottom) take a [`Horizontal`]
+/// - [`Left`](Placement::Left) and [`Right`](Placement::Right) take a [`Vertical`]
+///
+/// For example, [`Top`](Placement::Top) with [`Horizontal::Center`] centers the surface above
+/// the anchor, and [`Right`](Placement::Right) with [`Vertical::Bottom`] flushes the surface to
+/// the bottom of the anchor's right edge.
+///
+/// [`Center`](Placement::Center) ignores edges entirely and positions the surface from the
+/// anchor's top-left corner using an offset.
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Placement {
-    TopLeft {
+    /// Attached to the top edge of the anchor.
+    Top {
+        /// Horizontal alignment along the top edge, relative to the anchor.
+        alignment: Horizontal,
         /// Padding between the menu surface and the anchor.
         padding: Pixels,
     },
-    TopCenter {
+    /// Attached to the right edge of the anchor.
+    Right {
+        /// Vertical alignment along the right edge, relative to the anchor.
+        alignment: Vertical,
         /// Padding between the menu surface and the anchor.
         padding: Pixels,
     },
-    TopRight {
+    /// Attached to the bottom edge of the anchor.
+    Bottom {
+        /// Horizontal alignment along the bottom edge, relative to the anchor.
+        alignment: Horizontal,
         /// Padding between the menu surface and the anchor.
         padding: Pixels,
     },
-    RightTop {
+    /// Attached to the left edge of the anchor.
+    Left {
+        /// Vertical alignment along the left edge, relative to the anchor.
+        alignment: Vertical,
         /// Padding between the menu surface and the anchor.
         padding: Pixels,
     },
-    RightCenter {
-        /// Padding between the menu surface and the anchor.
-        padding: Pixels,
-    },
-    RightBottom {
-        /// Padding between the menu surface and the anchor.
-        padding: Pixels,
-    },
-    BottomRight {
-        /// Padding between the menu surface and the anchor.
-        padding: Pixels,
-    },
-    BottomCenter {
-        /// Padding between the menu surface and the anchor.
-        padding: Pixels,
-    },
-    BottomLeft {
-        /// Padding between the menu surface and the anchor.
-        padding: Pixels,
-    },
-    LeftBottom {
-        /// Padding between the menu surface and the anchor.
-        padding: Pixels,
-    },
-    LeftCenter {
-        /// Padding between the menu surface and the anchor.
-        padding: Pixels,
-    },
-    LeftTop {
-        /// Padding between the menu surface and the anchor.
-        padding: Pixels,
+    /// Positioned from the top-left corner of the anchor.
+    Center {
+        /// Offset from the top-left corner of the anchor to the top-left corner of the surface.
+        offset: Vector,
     },
 }
 
 impl Default for Placement {
     fn default() -> Self {
-        Self::BottomRight {
+        Self::Bottom {
+            alignment: Horizontal::Left,
             padding: Pixels(0.0),
         }
     }
@@ -83,78 +74,84 @@ impl Placement {
     #[must_use]
     fn flip_x(self) -> Self {
         match self {
-            Self::TopLeft { padding } => Self::TopRight { padding },
-            Self::TopRight { padding } => Self::TopLeft { padding },
-            Self::RightTop { padding } => Self::LeftTop { padding },
-            Self::RightCenter { padding } => Self::LeftCenter { padding },
-            Self::RightBottom { padding } => Self::LeftBottom { padding },
-            Self::BottomRight { padding } => Self::BottomLeft { padding },
-            Self::BottomLeft { padding } => Self::BottomRight { padding },
-            Self::LeftBottom { padding } => Self::RightBottom { padding },
-            Self::LeftCenter { padding } => Self::RightCenter { padding },
-            Self::LeftTop { padding } => Self::RightTop { padding },
-            Self::TopCenter { padding: _ } | Self::BottomCenter { padding: _ } => self,
+            Self::Top { alignment, padding } => Self::Top {
+                alignment: flip_horizontal(alignment),
+                padding,
+            },
+            Self::Bottom { alignment, padding } => Self::Bottom {
+                alignment: flip_horizontal(alignment),
+                padding,
+            },
+            Self::Left { alignment, padding } => Self::Right { alignment, padding },
+            Self::Right { alignment, padding } => Self::Left { alignment, padding },
+            Self::Center { offset } => Self::Center { offset },
         }
     }
 
     #[must_use]
     fn flip_y(self) -> Self {
         match self {
-            Self::TopLeft { padding } => Self::BottomLeft { padding },
-            Self::TopCenter { padding } => Self::BottomCenter { padding },
-            Self::TopRight { padding } => Self::BottomRight { padding },
-            Self::RightTop { padding } => Self::RightBottom { padding },
-            Self::RightBottom { padding } => Self::RightTop { padding },
-            Self::BottomRight { padding } => Self::TopRight { padding },
-            Self::BottomCenter { padding } => Self::TopCenter { padding },
-            Self::BottomLeft { padding } => Self::TopLeft { padding },
-            Self::LeftBottom { padding } => Self::LeftTop { padding },
-            Self::LeftTop { padding } => Self::LeftBottom { padding },
-            Self::LeftCenter { padding: _ } | Self::RightCenter { padding: _ } => self,
+            Self::Top { alignment, padding } => Self::Bottom { alignment, padding },
+            Self::Bottom { alignment, padding } => Self::Top { alignment, padding },
+            Self::Left { alignment, padding } => Self::Left {
+                alignment: flip_vertical(alignment),
+                padding,
+            },
+            Self::Right { alignment, padding } => Self::Right {
+                alignment: flip_vertical(alignment),
+                padding,
+            },
+            Self::Center { offset } => Self::Center { offset },
         }
     }
 
     fn offset(&self, bounds: &Rectangle, overlay_bounds: &Rectangle) -> Vector {
         match self {
-            Placement::TopLeft { padding } => Vector::new(
-                -overlay_bounds.width + bounds.width,
+            Placement::Top { alignment, padding } => Vector::new(
+                align_offset(*alignment, bounds.width, overlay_bounds.width),
                 -overlay_bounds.height - padding.0,
             ),
-            Placement::TopCenter { padding } => Vector::new(
-                (-overlay_bounds.width + bounds.width) / 2.0,
-                -overlay_bounds.height - padding.0,
-            ),
-            Placement::TopRight { padding } => Vector::new(0.0, -overlay_bounds.height - padding.0),
-            Placement::RightCenter { padding } => Vector::new(
+            Placement::Right { alignment, padding } => Vector::new(
                 bounds.width + padding.0,
-                (-overlay_bounds.height + bounds.height) / 2.0,
+                align_offset(*alignment, bounds.height, overlay_bounds.height),
             ),
-            Placement::RightTop { padding } => Vector::new(
-                bounds.width + padding.0,
-                -overlay_bounds.height + bounds.height,
-            ),
-            Placement::RightBottom { padding } => Vector::new(bounds.width + padding.0, 0.0),
-            Placement::BottomRight { padding } => Vector::new(0.0, bounds.height + padding.0),
-            Placement::BottomCenter { padding } => Vector::new(
-                (-overlay_bounds.width + bounds.width) / 2.0,
+            Placement::Bottom { alignment, padding } => Vector::new(
+                align_offset(*alignment, bounds.width, overlay_bounds.width),
                 bounds.height + padding.0,
             ),
-            Placement::BottomLeft { padding } => Vector::new(
-                -overlay_bounds.width + bounds.width,
-                bounds.height + padding.0,
-            ),
-            Placement::LeftBottom { padding } => {
-                Vector::new(-overlay_bounds.width - padding.0, 0.0)
-            }
-            Placement::LeftCenter { padding } => Vector::new(
+            Placement::Left { alignment, padding } => Vector::new(
                 -overlay_bounds.width - padding.0,
-                (-overlay_bounds.height + bounds.height) / 2.0,
+                align_offset(*alignment, bounds.height, overlay_bounds.height),
             ),
-            Placement::LeftTop { padding } => Vector::new(
-                -overlay_bounds.width - padding.0,
-                -overlay_bounds.height + bounds.height,
-            ),
+            Placement::Center { offset } => *offset,
         }
+    }
+}
+
+/// Offset along an axis that aligns `content` within `available` according to `alignment`.
+fn align_offset(alignment: impl Into<Alignment>, available: f32, content: f32) -> f32 {
+    match alignment.into() {
+        Alignment::Start => 0.0,
+        Alignment::Center => (available - content) / 2.0,
+        Alignment::End => available - content,
+    }
+}
+
+/// Mirrors a [`Horizontal`] along the horizontal axis: left ↔ right, center unchanged.
+fn flip_horizontal(alignment: Horizontal) -> Horizontal {
+    match alignment {
+        Horizontal::Left => Horizontal::Right,
+        Horizontal::Center => Horizontal::Center,
+        Horizontal::Right => Horizontal::Left,
+    }
+}
+
+/// Mirrors a [`Vertical`] along the vertical axis: top ↔ bottom, center unchanged.
+fn flip_vertical(alignment: Vertical) -> Vertical {
+    match alignment {
+        Vertical::Top => Vertical::Bottom,
+        Vertical::Center => Vertical::Center,
+        Vertical::Bottom => Vertical::Top,
     }
 }
 
