@@ -200,6 +200,7 @@ pub struct MenuOverlay<'a, Message, Theme = iced::Theme, Renderer = iced::Render
     placement: Placement,
     on_press: Option<Box<dyn Fn(PressProperties) -> Option<Message> + 'a>>,
     capture_anchor_presses: bool,
+    capture_all_scroll: bool,
     index: f32,
 
     // Cache
@@ -221,6 +222,7 @@ impl<'a, Message, Theme, Renderer> MenuOverlay<'a, Message, Theme, Renderer> {
             placement: Placement::default(),
             on_press: None,
             capture_anchor_presses: true,
+            capture_all_scroll: false,
             index: 1.0,
             surface_element: None,
         }
@@ -267,6 +269,20 @@ impl<'a, Message, Theme, Renderer> MenuOverlay<'a, Message, Theme, Renderer> {
     #[must_use]
     pub fn capture_anchor_presses(mut self, capture: bool) -> Self {
         self.capture_anchor_presses = capture;
+        self
+    }
+
+    /// Whether scroll events should be captured while the menu is open, no matter where the cursor is.
+    ///
+    /// Defaults to `false`. When enabled, nothing beneath the menu can scroll: wheel events and
+    /// touch drags are swallowed even if the cursor is outside the surface bounds. The surface
+    /// still receives them first, so a scrollable menu keeps working.
+    ///
+    /// This is stricter than capturing only where the cursor is over the surface, which is what
+    /// most overlays do.
+    #[must_use]
+    pub fn capture_all_scroll(mut self, capture: bool) -> Self {
+        self.capture_all_scroll = capture;
         self
     }
 }
@@ -425,6 +441,7 @@ where
                 tree: state.surface_tree.as_mut().unwrap(),
                 on_press: self.on_press.as_ref().map(|on_press| on_press.as_ref()),
                 capture_anchor_presses: self.capture_anchor_presses,
+                capture_all_scroll: self.capture_all_scroll,
                 index: self.index,
             }))
         })
@@ -450,6 +467,7 @@ struct Overlay<'a, 'b, Message, Theme, Renderer> {
     tree: &'b mut Tree,
     on_press: Option<&'b (dyn Fn(PressProperties) -> Option<Message> + 'a)>,
     capture_anchor_presses: bool,
+    capture_all_scroll: bool,
     index: f32,
 }
 
@@ -586,6 +604,16 @@ where
                 }
                 _ => {}
             }
+        }
+
+        if self.capture_all_scroll
+            && matches!(
+                event,
+                Event::Mouse(mouse::Event::WheelScrolled { .. })
+                    | Event::Touch(touch::Event::FingerMoved { .. })
+            )
+        {
+            shell.capture_event();
         }
 
         if self.capture_anchor_presses && !shell.is_event_captured() {
