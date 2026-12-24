@@ -23,6 +23,13 @@ const ITEM_SMALL_TOTAL_HEIGHT: f32 =
 const INDICATOR_LARGE_PADDING: f32 = 16.0;
 const INDICATOR_LARGE_HEIGHT: f32 = 40.0;
 
+fn badge_position(icon_position: Point, icon_bounds: Size, badge: &Node) -> Point {
+    Point::new(
+        icon_position.x,
+        icon_position.y + icon_bounds.height - badge.bounds().height,
+    )
+}
+
 pub use crate::widget::internal::navigation_common::NavigationItemContent as Content;
 pub use crate::widget::internal::navigation_common::NavigationItemStyle as Style;
 pub use crate::widget::internal::navigation_common::{Colors, State as CommonState};
@@ -321,7 +328,8 @@ where
 
                 let mut children = vec![icon_node, label_node];
                 if let Some(node) = badge_node {
-                    children.push(node.move_to(icon_position));
+                    let position = badge_position(icon_position, icon_bounds, &node);
+                    children.push(node.move_to(position));
                 }
 
                 Node::with_children(indicator_bounds, children)
@@ -346,7 +354,8 @@ where
 
                 let mut children = vec![indicator_node, icon_node, label_node];
                 if let Some(node) = badge_node {
-                    children.push(node.move_to(icon_position));
+                    let position = badge_position(icon_position, icon_bounds, &node);
+                    children.push(node.move_to(position));
                 }
 
                 Node::with_children(parent_bounds, children)

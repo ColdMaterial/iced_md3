@@ -149,7 +149,7 @@ impl Page {
                 slider::Size::extra_large()
             ),
         ]
-        .spacing(20);
+        .spacing(44);
 
         let centered_slider = slider(-100.0..=100.0, self.centered, Message::Centered, style)
             .centered(true)
@@ -178,7 +178,7 @@ impl Page {
                 .size(slider::Size::medium())
                 .value_indicator(slider::ValueIndicator::Value),
         ]
-        .spacing(20);
+        .spacing(44);
 
         let percent_slider = slider(0.0..=100.0, self.percent, Message::Percent, style)
             .step(0.1_f32)
@@ -232,7 +232,7 @@ impl Page {
             .min_separation(20.0_f32)
             .value_indicator(slider::ValueIndicator::Value),
         ]
-        .spacing(20);
+        .spacing(44);
 
         let range_one_handle = range_slider(
             0.0..=100.0,
@@ -278,7 +278,7 @@ impl Page {
             decimals_slider,
             section_header("Disabled", theme),
             disabled,
-            section_header("Range sliders (the handles can pass each other)", theme),
+            section_header("Range sliders (each handle moves on its own)", theme),
             ranges,
             section_header("Range slider with a disabled lower handle", theme),
             range_one_handle,

@@ -1,17 +1,17 @@
-use std::{fmt::Display, mem, ops::RangeInclusive};
+use std::{fmt::Display, ops::RangeInclusive};
 
 use iced::{
     Border, Element, Event, Length, Point, Rectangle,
     advanced::{
         Widget, layout, mouse, overlay,
         renderer::Quad,
+        text,
         widget::{Id, Tree, operation},
     },
     keyboard::{self, Key, key},
     time::Instant,
     touch,
 };
-use iced_widget::core::text;
 
 use super::*;
 use crate::{
@@ -25,13 +25,22 @@ pub enum Thumb {
     Upper,
 }
 
+impl Thumb {
+    fn other(self) -> Self {
+        match self {
+            Thumb::Lower => Thumb::Upper,
+            Thumb::Upper => Thumb::Lower,
+        }
+    }
+}
+
 struct State<P: text::Paragraph> {
     drag: Option<(Thumb, Option<f32>)>,
 
     drag_display: f32,
     active: Thumb,
 
-    common: CommonState<P>,
+    common: CommonState,
 
     ripples: [Ripple; 2],
     lower_width_spring: SpringValue<f32>,
@@ -39,7 +48,9 @@ struct State<P: text::Paragraph> {
     lower_position_spring: SpringValue<f32>,
     upper_position_spring: SpringValue<f32>,
 
-    label_anchor_offset_spring: SpringValue<f32>,
+    label_scale_springs: [SpringValue<f32>; 2],
+    label_paragraphs: [paragraph::Plain<P>; 2],
+    badge_primary: Option<usize>,
 }
 
 impl<P: text::Paragraph> State<P> {
@@ -57,13 +68,6 @@ impl<P: text::Paragraph> State<P> {
         }
     }
 
-    fn position_spring_at_rest(&self, thumb: Thumb) -> bool {
-        match thumb {
-            Thumb::Lower => self.lower_position_spring.is_at_rest(),
-            Thumb::Upper => self.upper_position_spring.is_at_rest(),
-        }
-    }
-
     fn width_spring(&self, thumb: Thumb) -> f32 {
         match thumb {
             Thumb::Lower => self.lower_width_spring.value(),
@@ -77,7 +81,8 @@ impl<P: text::Paragraph> State<P> {
             || !self.upper_width_spring.is_at_rest()
             || !self.lower_position_spring.is_at_rest()
             || !self.upper_position_spring.is_at_rest()
-            || !self.label_anchor_offset_spring.is_at_rest()
+            || !self.label_scale_springs[0].is_at_rest()
+            || !self.label_scale_springs[1].is_at_rest()
     }
 
     // Chase cursor during continuous drag, then step all springs.
@@ -98,7 +103,25 @@ impl<P: text::Paragraph> State<P> {
         self.upper_width_spring.step(now);
         step_handle_spring(&mut self.lower_position_spring, now);
         step_handle_spring(&mut self.upper_position_spring, now);
-        self.label_anchor_offset_spring.step(now);
+        self.label_scale_springs[0].step(now);
+        self.label_scale_springs[1].step(now);
+    }
+
+    fn swap_thumb_state(&mut self) {
+        std::mem::swap(&mut self.lower_width_spring, &mut self.upper_width_spring);
+        std::mem::swap(
+            &mut self.lower_position_spring,
+            &mut self.upper_position_spring,
+        );
+        self.ripples.swap(0, 1);
+        self.label_scale_springs.swap(0, 1);
+        self.badge_primary = self.badge_primary.map(|primary| 1 - primary);
+    }
+
+    fn retarget_drag(&mut self, thumb: Thumb, factor: f32) {
+        if self.drag.is_some() {
+            self.drag = Some((thumb, Some(factor)));
+        }
     }
 }
 
@@ -370,37 +393,66 @@ where
 
         let lower: f64 = self.lower.into();
         let upper: f64 = self.upper.into();
-        let value: f64 = value.into();
         let full_range = range_f64(&self.range);
-        let separation = self
-            .min_separation
-            .map(|separation: T| separation.into())
-            .unwrap_or(0.0)
-            .min(full_range.end - full_range.start)
-            .max(0.0);
+        let start = full_range.start;
+        let end = full_range.end;
+        let value: f64 = value.into().clamp(start, end);
+        let separation = self.separation(end - start);
+        let can_cross = self.enabled_of(thumb.other());
 
-        let (new_lower, new_upper, thumb) = match thumb {
-            Thumb::Lower if separation <= 0.0 && self.upper_enabled && value >= upper => {
-                (upper, value, Thumb::Upper)
+        let (new_lower, new_upper, new_thumb) = match thumb {
+            Thumb::Lower if can_cross && value > upper => {
+                let new_upper = value.clamp(start + separation, end);
+                let new_lower = upper.min(new_upper - separation).max(start);
+                (new_lower, new_upper, Thumb::Upper)
             }
-            Thumb::Lower => (
-                value.min(upper - separation).max(full_range.start),
-                upper,
-                Thumb::Lower,
-            ),
-            Thumb::Upper if separation <= 0.0 && self.lower_enabled && value <= lower => {
-                (value, lower, Thumb::Lower)
+            Thumb::Upper if can_cross && value < lower => {
+                let new_lower = value.clamp(start, end - separation);
+                let new_upper = lower.max(new_lower + separation).min(end);
+                (new_lower, new_upper, Thumb::Lower)
             }
-            Thumb::Upper => (
-                lower,
-                value.max(lower + separation).min(full_range.end),
-                Thumb::Upper,
-            ),
+            Thumb::Lower => {
+                let new_lower = value.min(upper - separation).max(start);
+                (new_lower, upper, Thumb::Lower)
+            }
+            Thumb::Upper => {
+                let new_upper = value.max(lower + separation).min(end);
+                (lower, new_upper, Thumb::Upper)
+            }
         };
 
         self.lower = T::from_f64(new_lower).unwrap_or(self.lower);
         self.upper = T::from_f64(new_upper).unwrap_or(self.upper);
-        thumb
+        new_thumb
+    }
+
+    fn separation(&self, span: f64) -> f64 {
+        self.min_separation
+            .map(|separation: T| separation.into())
+            .unwrap_or(0.0)
+            .min(span)
+            .max(0.0)
+    }
+
+    fn clamp_drag_factor(&self, thumb: Thumb, factor: f32) -> f32 {
+        let full_range = range_f64(&self.range);
+        let span = full_range.end - full_range.start;
+        if span <= 0.0 {
+            return factor.clamp(0.0, 1.0);
+        }
+        let separation = self.separation(span);
+        let separation_factor = (separation / span) as f32;
+
+        match thumb {
+            Thumb::Lower => {
+                let max = (value_factor(self.upper, &self.range) - separation_factor).max(0.0);
+                factor.clamp(0.0, max)
+            }
+            Thumb::Upper => {
+                let min = (value_factor(self.lower, &self.range) + separation_factor).min(1.0);
+                factor.clamp(min, 1.0)
+            }
+        }
     }
 }
 
@@ -421,20 +473,11 @@ where
         let now = Instant::now();
         let (effects_spring, spatial_spring) =
             configured_springs(self.effects_spring, self.spatial_spring);
-        let label_content = self.format_value(Thumb::Upper).unwrap_or_default();
-
         let state: State<Renderer::Paragraph> = State {
             drag: None,
             drag_display: value_factor(self.upper, &self.range),
             active: Thumb::Upper,
-            common: CommonState::new(
-                now,
-                effects_spring,
-                spatial_spring,
-                self.style,
-                label_content,
-                Renderer::ICON_FONT,
-            ),
+            common: CommonState::new(now, effects_spring, spatial_spring, self.style),
             ripples: [Ripple::new(), Ripple::new()],
             lower_width_spring: SpringValue::new(HANDLE_WIDTH_IDLE, spatial_spring, now),
             upper_width_spring: SpringValue::new(HANDLE_WIDTH_IDLE, spatial_spring, now),
@@ -448,7 +491,12 @@ where
                 spatial_spring,
                 now,
             ),
-            label_anchor_offset_spring: SpringValue::new(0.0, spatial_spring, now),
+            label_scale_springs: [
+                SpringValue::new(0.0, effects_spring, now),
+                SpringValue::new(0.0, effects_spring, now),
+            ],
+            label_paragraphs: [paragraph::Plain::default(), paragraph::Plain::default()],
+            badge_primary: None,
         };
 
         iced::advanced::widget::tree::State::new(state)
@@ -529,7 +577,7 @@ where
         event: &Event,
         layout: layout::Layout<'_>,
         cursor: mouse::Cursor,
-        renderer: &Renderer,
+        _renderer: &Renderer,
         _clipboard: &mut dyn iced::advanced::Clipboard,
         shell: &mut iced::advanced::Shell<'_, Message>,
         _viewport: &iced::Rectangle,
@@ -539,8 +587,6 @@ where
         let enabled = self.is_enabled();
         let now = Instant::now();
         let len = main_len(self.axis, bounds);
-
-        let active_at_entry = state.active;
 
         let lower_circle = handle_circle(
             self.axis,
@@ -593,11 +639,13 @@ where
             );
         }
 
+        let [lower_label, upper_label] = &mut state.label_scale_springs;
         sync_spring_model(
             &mut state.common.last_effects_spring,
             self.effects_spring,
             &mut [
-                &mut state.common.label_scale_spring.spring,
+                &mut lower_label.spring,
+                &mut upper_label.spring,
                 &mut state.common.focus_ring_spring.spring,
                 &mut state.common.style_spring.spring,
             ],
@@ -610,7 +658,6 @@ where
                 &mut state.upper_width_spring.spring,
                 &mut state.lower_position_spring.spring,
                 &mut state.upper_position_spring.spring,
-                &mut state.label_anchor_offset_spring.spring,
             ],
         );
 
@@ -661,28 +708,9 @@ where
             now,
         );
 
-        let active_circle_at_entry = match active_at_entry {
-            Thumb::Lower => lower_circle,
-            Thumb::Upper => upper_circle,
-        };
-        let cursor_over_active_at_entry = cursor.is_over(bounds)
-            && self.enabled_of(active_at_entry)
-            && cursor.is_over(active_circle_at_entry);
-
-        let label_following_at_entry = label_follows_handle(
-            state.position_spring_at_rest(active_at_entry),
-            state.common.label_scale_spring.to > 0.5,
-        );
         let keyboard_badge = state.common.keyboard_badge_visible(now);
-        let label_visible_at_entry = !matches!(self.value_indicator, ValueIndicator::None)
-            && enabled
-            && (state.drag.is_some()
-                || cursor_over_active_at_entry
-                || state.common.keyboard_focus
-                || keyboard_badge
-                || label_following_at_entry);
 
-        if state.drag.is_none() && !state.common.is_focused && cursor.is_over(bounds) {
+        if state.drag.is_none() && cursor.is_over(bounds) {
             let lower_hit = self.enabled_of(Thumb::Lower) && cursor.is_over(lower_circle);
             let upper_hit = self.enabled_of(Thumb::Upper) && cursor.is_over(upper_circle);
 
@@ -714,19 +742,7 @@ where
         }
 
         let focus_target = (state.common.keyboard_focus && enabled) as u32 as f32;
-        state
-            .common
-            .label_scale_spring
-            .set_target(label_visible_at_entry as u32 as f32, now);
         state.common.focus_ring_spring.set_target(focus_target, now);
-
-        let label_content = self.format_value(state.active).unwrap_or_default();
-        sync_label_content(
-            &mut state.common.label_paragraph,
-            &mut state.common.label_content,
-            label_content,
-            renderer.default_font(),
-        );
 
         let drag_is_chasing = state.drag.is_some_and(|(_, target)| {
             target.is_some_and(|target| (target - state.drag_display).abs() > 0.001)
@@ -797,9 +813,13 @@ where
 
                 if let Some(new_value) = locate(position) {
                     let previous = (self.lower, self.upper);
-                    state.active = self.move_thumb(thumb, new_value);
+                    let new_thumb = self.move_thumb(thumb, new_value);
+                    if new_thumb != thumb {
+                        state.swap_thumb_state();
+                    }
+                    state.active = new_thumb;
 
-                    state.drag = Some((state.active, None));
+                    state.drag = Some((new_thumb, None));
                     publish(self, shell, previous);
                 }
 
@@ -828,7 +848,7 @@ where
             }
             Event::Mouse(mouse::Event::CursorMoved { .. })
             | Event::Touch(touch::Event::FingerMoved { .. }) => {
-                if let Some((thumb, _)) = state.drag
+                if let Some((mut thumb, _)) = state.drag
                     && enabled
                 {
                     if let Some(position) = cursor.land().position()
@@ -840,46 +860,42 @@ where
 
                         let previous = (self.lower, self.upper);
                         if value_changed {
-                            state.active = self.move_thumb(thumb, new_value);
-
-                            if state.active != thumb {
-                                mem::swap(
-                                    &mut state.lower_position_spring,
-                                    &mut state.upper_position_spring,
-                                );
-                                mem::swap(
-                                    &mut state.lower_width_spring,
-                                    &mut state.upper_width_spring,
-                                );
+                            let new_thumb = self.move_thumb(thumb, new_value);
+                            if new_thumb != thumb {
+                                state.swap_thumb_state();
+                                thumb = new_thumb;
                             }
-
+                            state.active = new_thumb;
                             if !continuous_drag {
-                                let new_target =
-                                    value_factor(self.value_of(state.active), &self.range);
+                                let new_target = value_factor(self.value_of(thumb), &self.range);
                                 set_handle_target(
-                                    state.position_spring_mut(state.active),
+                                    state.position_spring_mut(thumb),
                                     new_target,
                                     now,
                                 );
                             }
                         }
 
+                        let moved_factor = value_factor(self.value_of(thumb), &self.range);
+
                         if state.drag.is_some_and(|(_, factor)| factor.is_none()) {
-                            state.drag_display = state.position_spring(state.active);
+                            state.drag_display = state.position_spring(thumb);
                         }
 
-                        let current_width = state.width_spring(state.active);
-                        let continuous_factor =
-                            factor_at(len, current_width, cursor_main(axis, bounds, position));
+                        let current_width = state.width_spring(thumb);
+                        let continuous_factor = self.clamp_drag_factor(
+                            thumb,
+                            factor_at(len, current_width, cursor_main(axis, bounds, position)),
+                        );
                         let drag_factor = if continuous_drag {
                             continuous_factor
                         } else {
-                            value_factor(new_value, &self.range)
+                            moved_factor
                         };
                         if !continuous_drag {
                             state.drag_display = drag_factor;
                         }
-                        state.drag = Some((state.active, Some(drag_factor)));
+                        state.drag = Some((thumb, Some(drag_factor)));
                         if value_changed {
                             publish(self, shell, previous);
                         }
@@ -905,7 +921,16 @@ where
 
                     if let Some(new_value) = T::from_f64(new_value) {
                         let previous = (self.lower, self.upper);
-                        state.active = self.move_thumb(state.active, new_value);
+                        let was_active = state.active;
+                        let new_active = self.move_thumb(was_active, new_value);
+                        if new_active != was_active {
+                            state.swap_thumb_state();
+                        }
+                        state.active = new_active;
+                        state.retarget_drag(
+                            new_active,
+                            value_factor(self.value_of(new_active), &self.range),
+                        );
                         publish(self, shell, previous);
                     }
 
@@ -928,7 +953,16 @@ where
                         && let Some(new_value) = T::from_f64(new_value)
                     {
                         let previous = (self.lower, self.upper);
-                        state.active = self.move_thumb(state.active, new_value);
+                        let was_active = state.active;
+                        let new_active = self.move_thumb(was_active, new_value);
+                        if new_active != was_active {
+                            state.swap_thumb_state();
+                        }
+                        state.active = new_active;
+                        state.retarget_drag(
+                            new_active,
+                            value_factor(self.value_of(new_active), &self.range),
+                        );
                         let changed = (previous.0.into() - self.lower.into()).abs() > f64::EPSILON
                             || (previous.1.into() - self.upper.into()).abs() > f64::EPSILON;
                         publish(self, shell, previous);
@@ -959,54 +993,41 @@ where
         }
 
         let keyboard_badge = state.common.keyboard_badge_visible(now);
-        let active_circle = match state.active {
-            Thumb::Lower => lower_circle,
-            Thumb::Upper => upper_circle,
-        };
-        let cursor_over_active = cursor.is_over(bounds)
-            && self.enabled_of(state.active)
-            && cursor.is_over(active_circle);
-        let label_following = label_follows_handle(
-            state.position_spring_at_rest(state.active),
-            state.common.label_scale_spring.to > 0.5,
-        );
-        let label_visible = !matches!(self.value_indicator, ValueIndicator::None)
-            && enabled
-            && (state.drag.is_some()
-                || cursor_over_active
-                || state.common.keyboard_focus
-                || keyboard_badge
-                || label_following);
-        state
-            .common
-            .label_scale_spring
-            .set_target(label_visible as u32 as f32, now);
 
-        if state.active != active_at_entry {
-            let label_should_travel = label_visible_at_entry && label_visible;
-            if label_should_travel {
-                let previous_center = center_at(
-                    len,
-                    state.width_spring(active_at_entry),
-                    state.position_spring(active_at_entry),
-                );
-                let current_center = center_at(
-                    len,
-                    state.width_spring(state.active),
-                    state.position_spring(state.active),
-                );
-                let offset = state.label_anchor_offset_spring.value();
-                let travel = match self.axis {
-                    Axis::Horizontal => previous_center - current_center + offset,
+        let keyboard_only = state.common.keyboard_focus || keyboard_badge;
+        let cursor_over_lower =
+            cursor.is_over(bounds) && self.enabled_of(Thumb::Lower) && cursor.is_over(lower_circle);
+        let cursor_over_upper =
+            cursor.is_over(bounds) && self.enabled_of(Thumb::Upper) && cursor.is_over(upper_circle);
+        let dragging_lower = state.drag.is_some_and(|(t, _)| t == Thumb::Lower);
+        let dragging_upper = state.drag.is_some_and(|(t, _)| t == Thumb::Upper);
+        let indicator_enabled = !matches!(self.value_indicator, ValueIndicator::None) && enabled;
+        let lower_visible = indicator_enabled
+            && (dragging_lower
+                || cursor_over_lower
+                || (keyboard_only && state.active == Thumb::Lower));
+        let upper_visible = indicator_enabled
+            && (dragging_upper
+                || cursor_over_upper
+                || (keyboard_only && state.active == Thumb::Upper));
+        state.label_scale_springs[0].set_target(lower_visible as u32 as f32, now);
+        state.label_scale_springs[1].set_target(upper_visible as u32 as f32, now);
 
-                    Axis::Vertical => current_center - previous_center + offset,
+        if lower_visible || upper_visible {
+            if state.badge_primary.is_none() {
+                state.badge_primary = if lower_visible && upper_visible {
+                    Some(state.active as usize)
+                } else if lower_visible {
+                    Some(0)
+                } else {
+                    Some(1)
                 };
-                state.label_anchor_offset_spring.reset(travel, now);
-            } else {
-                state.label_anchor_offset_spring.reset(0.0, now);
             }
+        } else if state.label_scale_springs[0].value() <= 0.01
+            && state.label_scale_springs[1].value() <= 0.01
+        {
+            state.badge_primary = None;
         }
-        state.label_anchor_offset_spring.set_target(0.0, now);
     }
 
     fn draw(
@@ -1070,54 +1091,50 @@ where
             self.continuous_tick_count,
         );
 
-        let overlap =
-            (upper_center - lower_center).abs() <= (lower_width + upper_width) / 2.0 + f32::EPSILON;
+        let merged = self.lower == self.upper;
+        let handle_extra = if merged {
+            HANDLE_MERGED_EXTRA_WIDTH
+        } else {
+            0.0
+        };
         let lower = handle_rect(
             self.axis,
             bounds,
             self.size.handle_height,
-            lower_width,
+            lower_width + handle_extra,
             lower_center,
         );
         let upper = handle_rect(
             self.axis,
             bounds,
             self.size.handle_height,
-            upper_width,
+            upper_width + handle_extra,
             upper_center,
         );
 
-        let draw_handle =
-            |renderer: &mut Renderer, handle: Rectangle, thumb: Thumb, outline: bool| {
-                renderer.fill_quad(
-                    Quad {
-                        bounds: handle,
-                        border: if outline {
-                            Border::default()
-                                .rounded(f32::MAX)
-                                .width(HANDLE_OVERLAP_WIDTH)
-                                .color(style.handle_overlap_outline)
-                        } else {
-                            Border::default().rounded(f32::MAX)
-                        },
-                        ..Quad::default()
-                    },
-                    if self.enabled_of(thumb) {
-                        style.handle
-                    } else {
-                        style.handle_disabled
-                    },
-                );
-            };
+        let draw_handle = |renderer: &mut Renderer, handle: Rectangle, thumb: Thumb| {
+            renderer.fill_quad(
+                Quad {
+                    bounds: handle,
+                    border: Border::default().rounded(f32::MAX),
+                    ..Quad::default()
+                },
+                if self.enabled_of(thumb) {
+                    style.handle
+                } else {
+                    style.handle_disabled
+                },
+            );
+        };
 
         match state.active {
             Thumb::Upper => {
-                draw_handle(renderer, lower, Thumb::Lower, overlap);
-                draw_handle(renderer, upper, Thumb::Upper, false);
+                draw_handle(renderer, lower, Thumb::Lower);
+                draw_handle(renderer, upper, Thumb::Upper);
             }
             Thumb::Lower => {
-                draw_handle(renderer, upper, Thumb::Upper, overlap);
-                draw_handle(renderer, lower, Thumb::Lower, false);
+                draw_handle(renderer, upper, Thumb::Upper);
+                draw_handle(renderer, lower, Thumb::Lower);
             }
         }
     }
@@ -1142,11 +1159,11 @@ where
         &'b mut self,
         tree: &'b mut Tree,
         layout: layout::Layout<'b>,
-        _renderer: &Renderer,
+        renderer: &Renderer,
         viewport: &iced::Rectangle,
         translation: iced::Vector,
     ) -> Option<overlay::Element<'b, Message, Theme, Renderer>> {
-        let state = tree.state.downcast_ref::<State<Renderer::Paragraph>>();
+        let state = tree.state.downcast_mut::<State<Renderer::Paragraph>>();
         let enabled = self.is_enabled();
 
         let widget_bounds = layout.bounds();
@@ -1157,30 +1174,16 @@ where
         };
         let len = main_len(self.axis, bounds);
 
-        let lower_circle = handle_circle(
-            self.axis,
-            bounds,
-            self.size.handle_height,
-            center_at(
-                len,
-                state.width_spring(Thumb::Lower),
-                state.position_spring(Thumb::Lower),
-            ),
-        );
-        let upper_circle = handle_circle(
-            self.axis,
-            bounds,
-            self.size.handle_height,
-            center_at(
-                len,
-                state.width_spring(Thumb::Upper),
-                state.position_spring(Thumb::Upper),
-            ),
-        );
+        let lower_width = state.width_spring(Thumb::Lower);
+        let upper_width = state.width_spring(Thumb::Upper);
+        let lower_center = center_at(len, lower_width, state.position_spring(Thumb::Lower));
+        let upper_center = center_at(len, upper_width, state.position_spring(Thumb::Upper));
+
+        let lower_circle = handle_circle(self.axis, bounds, self.size.handle_height, lower_center);
+        let upper_circle = handle_circle(self.axis, bounds, self.size.handle_height, upper_center);
 
         let style = state.common.style_spring.value();
         let focus = state.common.focus_ring_spring.value();
-        let label_scale = state.common.label_scale_spring.value();
 
         let ripple_layer = |ripple: Ripple, circle: Rectangle, thumb: Thumb| {
             let enabled = self.enabled_of(thumb);
@@ -1213,32 +1216,78 @@ where
             None
         };
 
-        let active_factor = state.position_spring(state.active);
-        let active_handle = handle_rect(
-            self.axis,
-            bounds,
-            self.size.handle_height,
-            state.width_spring(state.active),
-            center_at(len, state.width_spring(state.active), active_factor),
-        );
-        let label = value_label(
-            self.axis,
-            &active_handle,
-            state.label_anchor_offset_spring.value(),
-            &state.common.label_paragraph,
-            label_scale,
-            style,
-            &state.common.label_content,
-        );
+        let handles = [
+            handle_rect(
+                self.axis,
+                bounds,
+                self.size.handle_height,
+                lower_width,
+                lower_center,
+            ),
+            handle_rect(
+                self.axis,
+                bounds,
+                self.size.handle_height,
+                upper_width,
+                upper_center,
+            ),
+        ];
 
-        if ripples.iter().all(Option::is_none) && focus_ring.is_none() && label.is_none() {
+        let scales = [
+            state.label_scale_springs[0].value(),
+            state.label_scale_springs[1].value(),
+        ];
+        let visible: [bool; 2] = [scales[0] > 0.01, scales[1] > 0.01];
+
+        if ripples.iter().all(Option::is_none) && focus_ring.is_none() && !visible[0] && !visible[1]
+        {
             return None;
+        }
+
+        let contents = [
+            self.format_value(Thumb::Lower).unwrap_or_default(),
+            self.format_value(Thumb::Upper).unwrap_or_default(),
+        ];
+
+        let primary_position = LabelPosition::primary(self.axis);
+        let secondary_position = LabelPosition::secondary(self.axis);
+        let primary = state.badge_primary.unwrap_or(0);
+
+        let mut labels = Vec::new();
+
+        for i in 0..2 {
+            if !visible[i] {
+                continue;
+            }
+
+            let position = if i == primary {
+                primary_position
+            } else {
+                secondary_position
+            };
+
+            let label_width = label_pill_width(
+                &mut state.label_paragraphs[i],
+                &contents[i],
+                renderer.default_font(),
+            );
+
+            if let Some(label) = value_label(
+                position,
+                &handles[i],
+                label_width,
+                scales[i],
+                style,
+                &contents[i],
+            ) {
+                labels.push(label);
+            }
         }
 
         let overlay_element = SliderOverlay {
             ripples,
             focus_ring,
-            label,
+            labels,
             clip: Rectangle::default(),
         }
         .clipped(viewport)?;

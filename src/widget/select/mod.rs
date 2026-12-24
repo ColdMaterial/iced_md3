@@ -2476,6 +2476,25 @@ where
         }
 
         if !self.state.is_open {
+            let pointer_event = matches!(
+                event,
+                Event::Mouse(
+                    mouse::Event::ButtonPressed(mouse::Button::Left | mouse::Button::Right)
+                        | mouse::Event::ButtonReleased(mouse::Button::Left | mouse::Button::Right)
+                ) | Event::Touch(
+                    touch::Event::FingerPressed { .. }
+                        | touch::Event::FingerLifted { .. }
+                        | touch::Event::FingerLost { .. }
+                )
+            );
+
+            if pointer_event
+                && let Some(position) = cursor.position()
+                && layout.bounds().contains(position)
+            {
+                shell.capture_event();
+            }
+
             return;
         }
 
@@ -2813,7 +2832,7 @@ where
         }
 
         if !self.state.is_open {
-            return mouse::Interaction::None;
+            return mouse::Interaction::Idle;
         }
 
         if self

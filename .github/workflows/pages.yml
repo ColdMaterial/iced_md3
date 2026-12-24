@@ -51,42 +51,23 @@ jobs:
           key: ${{ runner.os }}-pages
 
       # `wasm-bindgen` refuses to process a module built by a different
-      # version of itself, so the CLI must match `Cargo.lock` exactly.
-      - name: Resolve wasm-bindgen version
-        id: wasm_bindgen
-        run: |
-          version=$(sed -n '/^name = "wasm-bindgen"$/,/^version = /p' Cargo.lock \
-            | sed -n 's/^version = "\(.*\)"$/\1/p' \
-            | head -n 1)
-          echo "Resolved wasm-bindgen version: $version"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-
-      - name: Install wasm-bindgen-cli
+      - name: Install Trunk
         uses: taiki-e/install-action@v2
         with:
-          tool: wasm-bindgen@${{ steps.wasm_bindgen.outputs.version }}
+          tool: trunk@0.22.2
 
       - name: Build the showcase for the web
-        run: |
-          cargo build --release --target wasm32-unknown-unknown -p showcase
-          # The showcase is served from the site root, so `index.html` can load
-          # `showcase.js` without any redirects.
-          wasm-bindgen \
-            --target web \
-            --no-typescript \
-            --out-dir publish \
-            --out-name showcase \
-            target/wasm32-unknown-unknown/release/showcase.wasm
+
+        run: trunk build --release
 
       - name: Generate rustdoc documentation
         run: cargo +nightly doc --no-deps -p iced_m3 --all-features
 
       - name: Assemble the site
         run: |
-          mkdir -p publish
+          # Trunk already emitted the showcase into `publish`; the API reference
+          # is added next to it.
           cp -r ./target/doc/. ./publish/
-          # Copied last so that the site files always win over rustdoc output.
-          cp -a ./site/. ./publish/
 
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3

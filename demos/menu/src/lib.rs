@@ -1,6 +1,7 @@
 use common::section_header;
 use iced::{
     Element, Length, Pixels,
+    alignment::Horizontal,
     widget::{column, text},
 };
 use iced_m3::theme::{Accent, ColorScheme, Theme};
@@ -74,7 +75,8 @@ impl Page {
             move || menu_surface(theme, is_more_options_opened),
             self.is_menu_opened,
         )
-        .placement(Placement::BottomRight {
+        .placement(Placement::Bottom {
+            alignment: Horizontal::Left,
             padding: Pixels(4.0),
         })
         .on_press(|press| {

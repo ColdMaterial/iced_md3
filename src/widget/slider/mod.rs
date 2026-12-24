@@ -39,7 +39,7 @@ const HANDLE_WIDTH_IDLE: f32 = 4.0;
 const HANDLE_WIDTH_DRAGGED: f32 = 2.0;
 const HANDLE_GAP: f32 = 6.0;
 
-const HANDLE_OVERLAP_WIDTH: f32 = 2.0;
+const HANDLE_MERGED_EXTRA_WIDTH: f32 = 4.0;
 const INNER_CORNER_RADIUS: f32 = 2.0;
 const STOP_INDICATOR_SIZE: f32 = 4.0;
 const STOP_INDICATOR_TRAILING_SPACE: f32 = 4.0;
@@ -241,7 +241,6 @@ pub struct Style {
     pub icon_active: Color,
     pub icon_inactive: Color,
 
-    pub handle_overlap_outline: Color,
     pub active_track_disabled: Color,
     pub inactive_track_disabled: Color,
     pub handle_disabled: Color,
@@ -265,7 +264,6 @@ impl Style {
             focus_ring: theme.primary(),
             icon_active: theme.on_primary(),
             icon_inactive: theme.on_surface_variant(),
-            handle_overlap_outline: theme.on_primary(),
             active_track_disabled: theme.on_surface().scale_alpha(DISABLED_ACTIVE_OPACITY),
             inactive_track_disabled: theme.on_surface().scale_alpha(DISABLED_INACTIVE_OPACITY),
             handle_disabled: theme.on_surface().scale_alpha(DISABLED_ACTIVE_OPACITY),
@@ -308,9 +306,6 @@ impl Interpolable for Style {
             focus_ring: self.focus_ring.interpolate(other.focus_ring, t),
             icon_active: self.icon_active.interpolate(other.icon_active, t),
             icon_inactive: self.icon_inactive.interpolate(other.icon_inactive, t),
-            handle_overlap_outline: self
-                .handle_overlap_outline
-                .interpolate(other.handle_overlap_outline, t),
             active_track_disabled: self
                 .active_track_disabled
                 .interpolate(other.active_track_disabled, t),
@@ -394,42 +389,29 @@ fn configured_springs(effects: Option<Spring>, spatial: Option<Spring>) -> (Spri
     )
 }
 
-struct CommonState<P: text::Paragraph> {
+struct CommonState {
     keyboard_modifiers: keyboard::Modifiers,
     is_focused: bool,
     keyboard_focus: bool,
     keyboard_badge_started_at: Option<Instant>,
 
-    label_scale_spring: SpringValue<f32>,
     focus_ring_spring: SpringValue<f32>,
     style_spring: SpringValue<Style>,
-    label_paragraph: paragraph::Plain<P>,
-    label_content: String,
 
     last_effects_spring: Spring,
     last_spatial_spring: Spring,
     last_style: Style,
 }
 
-impl<P: text::Paragraph> CommonState<P> {
-    fn new(
-        now: Instant,
-        effects_spring: Spring,
-        spatial_spring: Spring,
-        style: Style,
-        label_content: String,
-        font: P::Font,
-    ) -> Self {
+impl CommonState {
+    fn new(now: Instant, effects_spring: Spring, spatial_spring: Spring, style: Style) -> Self {
         Self {
             keyboard_modifiers: keyboard::Modifiers::default(),
             is_focused: false,
             keyboard_focus: false,
             keyboard_badge_started_at: None,
-            label_scale_spring: SpringValue::new(0.0, effects_spring, now),
             focus_ring_spring: SpringValue::new(0.0, effects_spring, now),
             style_spring: SpringValue::new(style, effects_spring, now),
-            label_paragraph: paragraph::Plain::new(label_text(font, label_content.clone())),
-            label_content,
             last_effects_spring: effects_spring,
             last_spatial_spring: spatial_spring,
             last_style: style,
@@ -437,13 +419,10 @@ impl<P: text::Paragraph> CommonState<P> {
     }
 
     fn is_animating(&self) -> bool {
-        !self.label_scale_spring.is_at_rest()
-            || !self.focus_ring_spring.is_at_rest()
-            || !self.style_spring.is_at_rest()
+        !self.focus_ring_spring.is_at_rest() || !self.style_spring.is_at_rest()
     }
 
     fn step(&mut self, now: Instant) {
-        self.label_scale_spring.step(now);
         self.focus_ring_spring.step(now);
         self.style_spring.step(now);
     }
@@ -465,11 +444,15 @@ struct State<P: text::Paragraph> {
     drag_factor: Option<f32>,
     drag_display: f32,
 
-    common: CommonState<P>,
+    common: CommonState,
 
     ripple: Ripple,
     handle_width_spring: SpringValue<f32>,
     handle_position_spring: SpringValue<f32>,
+
+    label_scale_spring: SpringValue<f32>,
+    label_paragraph: paragraph::Plain<P>,
+    label_content: String,
 }
 
 impl<P: text::Paragraph> State<P> {
@@ -477,6 +460,7 @@ impl<P: text::Paragraph> State<P> {
         self.common.is_animating()
             || !self.handle_width_spring.is_at_rest()
             || !self.handle_position_spring.is_at_rest()
+            || !self.label_scale_spring.is_at_rest()
     }
 
     // Chase the cursor during continuous drag, then step all springs.
@@ -493,6 +477,7 @@ impl<P: text::Paragraph> State<P> {
         self.common.step(now);
         self.handle_width_spring.step(now);
         step_handle_spring(&mut self.handle_position_spring, now);
+        self.label_scale_spring.step(now);
     }
 }
 
@@ -750,17 +735,13 @@ where
             is_dragging: false,
             drag_factor: None,
             drag_display: factor,
-            common: CommonState::new(
-                now,
-                effects_spring,
-                spatial_spring,
-                self.style,
-                label_content,
-                Renderer::ICON_FONT,
-            ),
+            common: CommonState::new(now, effects_spring, spatial_spring, self.style),
             ripple: Ripple::new(),
             handle_width_spring: SpringValue::new(HANDLE_WIDTH_IDLE, spatial_spring, now),
             handle_position_spring: SpringValue::new(factor, spatial_spring, now),
+            label_scale_spring: SpringValue::new(0.0, effects_spring, now),
+            label_paragraph: paragraph::Plain::default(),
+            label_content,
         };
 
         iced::advanced::widget::tree::State::new(state)
@@ -817,7 +798,7 @@ where
         event: &Event,
         layout: layout::Layout<'_>,
         cursor: mouse::Cursor,
-        renderer: &Renderer,
+        _renderer: &Renderer,
         _clipboard: &mut dyn iced::advanced::Clipboard,
         shell: &mut iced::advanced::Shell<'_, Message>,
         _viewport: &iced::Rectangle,
@@ -853,7 +834,7 @@ where
             &mut state.common.last_effects_spring,
             self.effects_spring,
             &mut [
-                &mut state.common.label_scale_spring.spring,
+                &mut state.label_scale_spring.spring,
                 &mut state.common.focus_ring_spring.spring,
                 &mut state.common.style_spring.spring,
             ],
@@ -898,7 +879,7 @@ where
 
         let label_following = label_follows_handle(
             state.handle_position_spring.is_at_rest(),
-            state.common.label_scale_spring.to > 0.5,
+            state.label_scale_spring.to > 0.5,
         );
         let keyboard_badge = state.common.keyboard_badge_visible(now);
         let cursor_over_handle = enabled && cursor.is_over(bounds) && cursor.is_over(circle);
@@ -911,18 +892,11 @@ where
                 || label_following);
         let focus_target = (state.common.keyboard_focus && enabled) as u32 as f32;
         state
-            .common
             .label_scale_spring
             .set_target(label_visible as u32 as f32, now);
         state.common.focus_ring_spring.set_target(focus_target, now);
 
-        let label_content = self.format_value().unwrap_or_default();
-        sync_label_content(
-            &mut state.common.label_paragraph,
-            &mut state.common.label_content,
-            label_content,
-            renderer.default_font(),
-        );
+        state.label_content = self.format_value().unwrap_or_default();
 
         let drag_is_chasing = continuous_drag
             && state.is_dragging
@@ -1100,6 +1074,10 @@ where
                     change(self, shell, new_value);
 
                     if changed {
+                        if state.is_dragging {
+                            state.drag_factor = Some(value_factor(new_value, &self.range));
+                        }
+
                         state.common.keyboard_badge_started_at = Some(now);
                         shell.request_redraw();
                     }
@@ -1241,11 +1219,11 @@ where
         &'b mut self,
         tree: &'b mut Tree,
         layout: layout::Layout<'b>,
-        _renderer: &Renderer,
+        renderer: &Renderer,
         viewport: &iced::Rectangle,
         translation: iced::Vector,
     ) -> Option<overlay::Element<'b, Message, Theme, Renderer>> {
-        let state = tree.state.downcast_ref::<State<Renderer::Paragraph>>();
+        let state = tree.state.downcast_mut::<State<Renderer::Paragraph>>();
         let enabled = self.on_change.is_some();
 
         let widget_bounds = layout.bounds();
@@ -1262,13 +1240,19 @@ where
 
         let style = state.common.style_spring.value();
         let focus = state.common.focus_ring_spring.value();
-        let label_scale = state.common.label_scale_spring.value();
+        let label_scale = state.label_scale_spring.value();
 
         let ripple_visible = state.ripple.is_visible(circle.size(), enabled);
 
         if !ripple_visible && focus <= 0.01 && label_scale <= 0.01 {
             return None;
         }
+
+        let label_width = label_pill_width(
+            &mut state.label_paragraph,
+            &state.label_content,
+            renderer.default_font(),
+        );
 
         let focus_ring = if focus > 0.01 && enabled && state.common.keyboard_focus {
             focus_ring_bounds(circle, self.size.handle_height, focus, style.focus_ring)
@@ -1283,14 +1267,14 @@ where
             handle_width,
             handle_center,
         );
+        let position = LabelPosition::primary(self.axis);
         let label = value_label(
-            self.axis,
+            position,
             &handle,
-            0.0,
-            &state.common.label_paragraph,
+            label_width,
             label_scale,
             style,
-            &state.common.label_content,
+            &state.label_content,
         );
 
         let overlay_element = SliderOverlay {
@@ -1304,7 +1288,7 @@ where
                 None,
             ],
             focus_ring,
-            label,
+            labels: label.into_iter().collect(),
             clip: Rectangle::default(),
         }
         .clipped(viewport)?;
@@ -1396,10 +1380,11 @@ where
     ) -> Segment {
         if self.centered {
             let mid = center_at(len, handle_width, 0.5);
+            let gap = handle_width / 2.0 + HANDLE_GAP;
             let (start, end) = if handle_center < mid {
-                (handle_center, mid)
+                (handle_center + gap, mid)
             } else {
-                (mid, handle_center)
+                (mid, handle_center - gap)
             };
             Segment::new(start, end, false, false)
         } else {
@@ -1420,9 +1405,28 @@ where
     ) -> [Segment; 2] {
         if self.centered {
             let mid = center_at(len, handle_width, 0.5);
+            let gap = handle_width / 2.0 + HANDLE_GAP;
             [
-                Segment::new(0.0, mid.min(handle_center), true, false),
-                Segment::new(mid.max(handle_center), len, false, true),
+                Segment::new(
+                    0.0,
+                    if handle_center <= mid {
+                        (handle_center - gap).max(0.0)
+                    } else {
+                        mid
+                    },
+                    true,
+                    false,
+                ),
+                Segment::new(
+                    if handle_center >= mid {
+                        (handle_center + gap).min(len)
+                    } else {
+                        mid
+                    },
+                    len,
+                    false,
+                    true,
+                ),
             ]
         } else {
             [
@@ -1559,16 +1563,40 @@ fn inset_icon_center(
     (center + size / 2.0 <= len).then_some(if from_start { center } else { len - center })
 }
 
-fn label_anchor(axis: Axis, handle_rect: &Rectangle) -> Point {
-    match axis {
-        Axis::Horizontal => Point::new(
-            handle_rect.x + handle_rect.width / 2.0,
-            handle_rect.y - LABEL_GAP,
-        ),
-        Axis::Vertical => Point::new(
-            handle_rect.x + handle_rect.width + LABEL_GAP,
-            handle_rect.y + handle_rect.height / 2.0,
-        ),
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum LabelPosition {
+    Top,
+    Bottom,
+    Left,
+    Right,
+}
+
+impl LabelPosition {
+    fn primary(axis: Axis) -> Self {
+        match axis {
+            Axis::Horizontal => LabelPosition::Top,
+            Axis::Vertical => LabelPosition::Right,
+        }
+    }
+
+    fn secondary(axis: Axis) -> Self {
+        match axis {
+            Axis::Horizontal => LabelPosition::Bottom,
+            Axis::Vertical => LabelPosition::Left,
+        }
+    }
+}
+
+fn label_anchor(position: LabelPosition, handle_rect: &Rectangle) -> Point {
+    let center = handle_rect.center();
+
+    match position {
+        LabelPosition::Top => Point::new(center.x, handle_rect.y - LABEL_GAP),
+        LabelPosition::Bottom => {
+            Point::new(center.x, handle_rect.y + handle_rect.height + LABEL_GAP)
+        }
+        LabelPosition::Left => Point::new(handle_rect.x - LABEL_GAP, center.y),
+        LabelPosition::Right => Point::new(handle_rect.x + handle_rect.width + LABEL_GAP, center.y),
     }
 }
 
@@ -1595,32 +1623,24 @@ fn focus_ring_bounds(
     ))
 }
 
-fn value_label<P>(
-    axis: Axis,
+fn value_label(
+    position: LabelPosition,
     handle: &Rectangle,
-    anchor_offset: f32,
-    paragraph: &paragraph::Plain<P>,
+    width: f32,
     scale: f32,
     style: Style,
     content: &str,
-) -> Option<ValueLabel>
-where
-    P: text::Paragraph,
-{
+) -> Option<ValueLabel> {
     if scale <= 0.01 {
         return None;
     }
 
-    let mut anchor = label_anchor(axis, handle);
-    match axis {
-        Axis::Horizontal => anchor.x += anchor_offset,
-        Axis::Vertical => anchor.y += anchor_offset,
-    }
+    let anchor = label_anchor(position, handle);
 
     Some(ValueLabel {
-        axis,
+        position,
         anchor,
-        width: paragraph.min_width() + 2.0 * LABEL_HORIZONTAL_PADDING,
+        width,
         height: LABEL_MIN_HEIGHT,
         scale,
         background: style.label_container,
@@ -1785,18 +1805,12 @@ fn label_text<C, F>(font: F, content: C) -> Text<C, F> {
     }
 }
 
-fn sync_label_content<P>(
-    paragraph: &mut paragraph::Plain<P>,
-    content: &mut String,
-    value: String,
-    font: P::Font,
-) where
+fn label_pill_width<P>(paragraph: &mut paragraph::Plain<P>, content: &str, font: P::Font) -> f32
+where
     P: text::Paragraph,
 {
-    if *content != value {
-        *content = value;
-        paragraph.update(label_text(font, content.as_str()));
-    }
+    paragraph.update(label_text(font, content));
+    paragraph.min_width() + 2.0 * LABEL_HORIZONTAL_PADDING
 }
 
 pub(crate) fn slider_size(
@@ -1859,7 +1873,6 @@ pub(crate) fn slider_mouse_interaction(
     mouse::Interaction::default()
 }
 
-/// Draws the active and inactive track segments plus the stop indicators.
 #[allow(clippy::too_many_arguments)]
 fn draw_track<R>(
     renderer: &mut R,
@@ -2103,7 +2116,7 @@ fn draw_inset_icon<R>(
 }
 
 pub(crate) struct ValueLabel {
-    axis: Axis,
+    position: LabelPosition,
 
     anchor: Point,
     width: f32,
@@ -2118,20 +2131,20 @@ impl ValueLabel {
     fn pill_rect(&self) -> Rectangle {
         let width = self.width * self.scale;
         let height = self.height * self.scale;
+        let (half_width, half_height) = (width / 2.0, height / 2.0);
 
-        match self.axis {
-            Axis::Horizontal => Rectangle {
-                x: self.anchor.x - width / 2.0,
-                y: self.anchor.y - height,
-                width,
-                height,
-            },
-            Axis::Vertical => Rectangle {
-                x: self.anchor.x,
-                y: self.anchor.y - height / 2.0,
-                width,
-                height,
-            },
+        let (x, y) = match self.position {
+            LabelPosition::Top => (self.anchor.x - half_width, self.anchor.y - height),
+            LabelPosition::Bottom => (self.anchor.x - half_width, self.anchor.y),
+            LabelPosition::Left => (self.anchor.x - width, self.anchor.y - half_height),
+            LabelPosition::Right => (self.anchor.x, self.anchor.y - half_height),
+        };
+
+        Rectangle {
+            x,
+            y,
+            width,
+            height,
         }
     }
 }
@@ -2146,7 +2159,7 @@ pub(crate) struct RippleLayer {
 pub(crate) struct SliderOverlay {
     pub ripples: [Option<RippleLayer>; 2],
     pub focus_ring: Option<(Rectangle, Color)>,
-    pub label: Option<ValueLabel>,
+    pub labels: Vec<ValueLabel>,
     /// Visible region the overlay is clipped to.
     pub clip: Rectangle,
 }
@@ -2158,7 +2171,7 @@ impl SliderOverlay {
             .flatten()
             .map(|layer| layer.bounds)
             .chain(self.focus_ring.map(|(bounds, _)| bounds))
-            .chain(self.label.as_ref().map(ValueLabel::pill_rect))
+            .chain(self.labels.iter().map(ValueLabel::pill_rect))
             .reduce(|a, b| a.union(&b))
             .unwrap_or(Rectangle::default())
     }
@@ -2224,7 +2237,7 @@ where
         // Let the value bubble extend beyond the scrollable's viewport. The
         // renderer still clips it to the window, while clipping it here would
         // cut it off when the handle is near a viewport edge.
-        if let Some(label) = &self.label {
+        for label in &self.labels {
             let pill = label.pill_rect();
 
             renderer.fill_quad(
@@ -2385,7 +2398,7 @@ mod tests {
                 None,
             ],
             focus_ring: None,
-            label: None,
+            labels: vec![],
             clip: Rectangle::default(),
         }
     }

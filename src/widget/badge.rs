@@ -4,7 +4,7 @@ use iced::{
     advanced::{
         Widget,
         layout::Node,
-        text::{self, Paragraph},
+        text::{self, paragraph},
         widget::tree,
     },
 };
@@ -14,15 +14,14 @@ const LARGE_LABEL_SIZE: f32 = 16.0;
 const LARGE_BADGE_OFFSET: Vector<f32> = Vector::new(4.0, -2.0);
 const BADGE_CONTENT_PADDING: f32 = 4.0;
 const LABEL_FONT_SIZE: f32 = 11.0;
+const DOT_BADGE_SIZE: f32 = 6.0;
 
 struct State<P>
 where
     P: iced::advanced::text::Paragraph,
 {
     badge_bounds: Option<Rectangle>,
-    paragraph: Option<P>,
-    /// Text the cached `paragraph` was shaped from.
-    label: Option<String>,
+    paragraph: paragraph::Plain<P>,
 }
 
 impl<P> State<P>
@@ -32,8 +31,7 @@ where
     fn new() -> Self {
         Self {
             badge_bounds: None,
-            paragraph: None,
-            label: None,
+            paragraph: paragraph::Plain::default(),
         }
     }
 }
@@ -160,22 +158,19 @@ where
 
                 let state = tree.state.downcast_mut::<State<Renderer::Paragraph>>();
 
-                if state.paragraph.is_none() || state.label.as_deref() != Some(label.as_ref()) {
-                    state.paragraph = Some(super::internal::text::paragraph(
-                        renderer,
-                        label,
-                        Size::INFINITE,
-                        Pixels(LABEL_FONT_SIZE),
-                        text::LineHeight::Relative(1.0),
-                        self.label_font,
-                        iced::alignment::Vertical::Top,
-                    ));
-                    state.label = Some(label.as_ref().to_owned());
-                }
+                state.paragraph.update(text::Text {
+                    content: label.as_ref(),
+                    bounds: Size::INFINITE,
+                    size: Pixels(LABEL_FONT_SIZE),
+                    line_height: text::LineHeight::Relative(1.0),
+                    font: self.label_font.unwrap_or_else(|| renderer.default_font()),
+                    shaping: text::Shaping::Advanced,
+                    wrapping: text::Wrapping::None,
+                    align_x: text::Alignment::Left,
+                    align_y: iced::alignment::Vertical::Top,
+                });
 
-                let paragraph = state.paragraph.as_ref().unwrap();
-
-                let width = (paragraph.min_bounds().width + 2.0 * BADGE_CONTENT_PADDING)
+                let width = (state.paragraph.min_bounds().width + 2.0 * BADGE_CONTENT_PADDING)
                     .max(LARGE_LABEL_SIZE);
 
                 let node_offset = if self.bounds_mode == BoundsMode::Symmetrical {
@@ -245,53 +240,60 @@ where
         );
 
         let bounds = layout.bounds();
+
+        let Some(clip) = bounds.intersection(viewport) else {
+            return;
+        };
+
+        let fill_container = |renderer: &mut Renderer, container: Rectangle| {
+            renderer.fill_quad(
+                iced::advanced::renderer::Quad {
+                    bounds: container,
+                    border: self.style.container_border,
+                    ..Default::default()
+                },
+                self.style.container_color,
+            );
+        };
+
         if self.label.is_some() {
             let state = tree.state.downcast_ref::<State<Renderer::Paragraph>>();
-            let paragraph = state.paragraph.as_ref().unwrap();
-            let badge_bounds = state.badge_bounds.unwrap();
 
-            // Draw directly instead of inside a nested layer: a layer is only
-            // clipped to its own bounds, so `with_layer` would let the badge
-            // escape the clip of an enclosing scrollable.
-            renderer.fill_quad(
-                iced::advanced::renderer::Quad {
-                    bounds: Rectangle {
-                        x: bounds.x + badge_bounds.x,
-                        y: bounds.y + badge_bounds.y,
-                        width: badge_bounds.width,
-                        height: badge_bounds.height,
-                    },
-                    border: self.style.container_border,
-                    ..Default::default()
-                },
-                self.style.container_color,
-            );
+            let Some(badge_bounds) = state.badge_bounds else {
+                return;
+            };
 
-            renderer.fill_paragraph(
-                paragraph,
-                bounds.position()
-                    + Vector {
-                        x: badge_bounds.x + BADGE_CONTENT_PADDING,
-                        y: badge_bounds.y + (badge_bounds.height - LABEL_FONT_SIZE) / 2.0,
-                    },
-                self.style.label_color,
-                bounds,
-            );
+            let paragraph = state.paragraph.raw();
+            let container = Rectangle {
+                x: bounds.x + badge_bounds.x,
+                y: bounds.y + badge_bounds.y,
+                width: badge_bounds.width,
+                height: badge_bounds.height,
+            };
+
+            renderer.with_layer(clip, |renderer| {
+                fill_container(renderer, container);
+
+                renderer.fill_paragraph(
+                    paragraph,
+                    bounds.position()
+                        + Vector {
+                            x: badge_bounds.x + BADGE_CONTENT_PADDING,
+                            y: badge_bounds.y + (badge_bounds.height - LABEL_FONT_SIZE) / 2.0,
+                        },
+                    self.style.label_color,
+                    clip,
+                );
+            });
         } else {
-            let size = 6.0;
-            renderer.fill_quad(
-                iced::advanced::renderer::Quad {
-                    bounds: Rectangle {
-                        x: bounds.x + bounds.width - size,
-                        y: bounds.y,
-                        width: size,
-                        height: size,
-                    },
-                    border: self.style.container_border,
-                    ..Default::default()
-                },
-                self.style.container_color,
-            );
+            let container = Rectangle {
+                x: bounds.x + bounds.width - DOT_BADGE_SIZE,
+                y: bounds.y,
+                width: DOT_BADGE_SIZE,
+                height: DOT_BADGE_SIZE,
+            };
+
+            renderer.with_layer(clip, |renderer| fill_container(renderer, container));
         }
     }
 }
