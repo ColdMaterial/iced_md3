@@ -11,7 +11,7 @@ use iced::{
     },
 };
 
-use crate::animation::motion::{self, Spring, SpringValue, fast_spatial};
+use crate::animation::motion::{self, Spring, SpringValue};
 
 /// Inter-button spacing recommended for extra small buttons.
 pub const SPACING_EXTRA_SMALL: Pixels = Pixels(18.0);
@@ -144,7 +144,7 @@ where
 
     fn get_expansion_spring(&self) -> Spring {
         self.expansion_spring
-            .unwrap_or(fast_spatial(motion::Scheme::default()))
+            .unwrap_or(motion::Scheme::default().fast_spatial())
     }
 }
 

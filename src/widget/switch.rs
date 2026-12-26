@@ -15,7 +15,7 @@ use iced_widget::core::Svg;
 use crate::{
     animation::{
         Interpolable, midpoint_distance,
-        motion::{self, Spring, SpringValue, fast_effects, fast_spatial},
+        motion::{self, Spring, SpringValue},
     },
     style::StateLayer,
     theme::ColorScheme,
@@ -201,8 +201,8 @@ where
 
     #[must_use]
     pub fn motion_scheme(mut self, scheme: motion::Scheme) -> Self {
-        self.effects_spring = Some(fast_effects(scheme));
-        self.spatial_spring = Some(fast_spatial(scheme));
+        self.effects_spring = Some(scheme.fast_effects());
+        self.spatial_spring = Some(scheme.fast_spatial());
         self
     }
 
@@ -295,10 +295,10 @@ where
         let now = Instant::now();
         let effects_spring = self
             .effects_spring
-            .unwrap_or(fast_effects(motion::Scheme::default()));
+            .unwrap_or(motion::Scheme::default().fast_effects());
         let spatial_spring = self
             .spatial_spring
-            .unwrap_or(fast_spatial(motion::Scheme::default()));
+            .unwrap_or(motion::Scheme::default().fast_spatial());
         let handle_position = rest_position(self.selected);
         let handle_size = self.handle_size(false);
         let icon_opacity = if self.icon_mode == IconMode::Always {

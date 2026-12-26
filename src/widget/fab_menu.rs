@@ -18,7 +18,7 @@ use iced::{
 use crate::{
     animation::{
         Interpolable,
-        motion::{self, Spring, SpringValue, fast_effects, fast_spatial},
+        motion::{self, Spring, SpringValue},
     },
     style::StateLayer,
     theme::{Accent, ColorScheme},
@@ -159,8 +159,8 @@ where
 
     #[must_use]
     pub fn motion_scheme(mut self, scheme: motion::Scheme) -> Self {
-        self.effects_spring = Some(fast_effects(scheme));
-        self.spatial_spring = Some(fast_spatial(scheme));
+        self.effects_spring = Some(scheme.fast_effects());
+        self.spatial_spring = Some(scheme.fast_spatial());
         self
     }
 
@@ -217,10 +217,10 @@ where
         let now = Instant::now();
         let spatial_spring = self
             .spatial_spring
-            .unwrap_or(fast_spatial(motion::Scheme::default()));
+            .unwrap_or(motion::Scheme::default().fast_spatial());
         let effects_spring = self
             .effects_spring
-            .unwrap_or(fast_effects(motion::Scheme::default()));
+            .unwrap_or(motion::Scheme::default().fast_effects());
         let state = State {
             is_expanded: false,
             is_pressed: false,

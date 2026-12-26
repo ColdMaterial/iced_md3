@@ -19,7 +19,7 @@ use iced_widget::text;
 use crate::{
     animation::{
         Interpolable,
-        motion::{self, Spring, SpringValue, fast_effects, fast_spatial},
+        motion::{self, Spring, SpringValue},
     },
     style::{DISABLED_STATE_LAYER_OPACITY, Elevation, StateLayer, shadow},
     theme::{Accent, ColorScheme},
@@ -827,8 +827,8 @@ where
 
     #[must_use]
     pub fn motion_scheme(mut self, scheme: motion::Scheme) -> Self {
-        self.style_spring = Some(fast_effects(scheme));
-        self.corner_radius_spring = Some(fast_spatial(scheme));
+        self.style_spring = Some(scheme.fast_effects());
+        self.corner_radius_spring = Some(scheme.fast_spatial());
         self
     }
 
@@ -866,12 +866,12 @@ where
 
     fn get_style_spring(&self) -> Spring {
         self.style_spring
-            .unwrap_or(fast_effects(motion::Scheme::default()))
+            .unwrap_or(motion::Scheme::default().fast_effects())
     }
 
     fn get_corner_radius_spring(&self) -> Spring {
         self.corner_radius_spring
-            .unwrap_or(fast_spatial(motion::Scheme::default()))
+            .unwrap_or(motion::Scheme::default().fast_spatial())
     }
 
     pub(crate) fn is_disabled(&self) -> bool {

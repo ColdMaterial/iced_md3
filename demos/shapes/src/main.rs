@@ -3,7 +3,7 @@ use iced::{
     widget::{column, container, row, text::IntoFragment},
 };
 use iced_m3::{
-    animation::motion::{self, fast_spatial},
+    animation::motion,
     spacing::SPACE_150,
     theme::{Accent, ColorScheme, Mode, Theme},
     widget::{
@@ -230,7 +230,7 @@ impl State {
                     iced_m3::widget::shapes::Style::new(&self.theme)
                 )
                 .overshoot_margin(OvershootMargin::Auto)
-                .transition_spring(fast_spatial(motion::Scheme::Expressive))
+                .transition_spring(motion::Scheme::Expressive.fast_spatial())
                 .size(200.0),
                 row(buttons).spacing(SPACE_150).wrap()
             ]

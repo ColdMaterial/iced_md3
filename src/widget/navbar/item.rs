@@ -31,7 +31,7 @@ pub use crate::widget::internal::navigation_common::NavigationItemContent as Con
 pub use crate::widget::internal::navigation_common::NavigationItemStyle as Style;
 pub use crate::widget::internal::navigation_common::{Colors, State};
 use crate::{
-    animation::motion::{self, Spring, SpringValue, default_effects, fast_effects},
+    animation::motion::{self, Spring, SpringValue},
     widget::{self, hybrid_icon::Icon, ripple::Ripple},
 };
 
@@ -109,8 +109,8 @@ where
     #[must_use]
     pub fn motion_scheme_maybe(mut self, scheme: Option<motion::Scheme>) -> Self {
         if let Some(scheme) = scheme {
-            self.color_spring = Some(fast_effects(scheme));
-            self.active_transition_spring = Some(default_effects(scheme));
+            self.color_spring = Some(scheme.fast_effects());
+            self.active_transition_spring = Some(scheme.default_effects());
         }
         self
     }
@@ -176,13 +176,13 @@ where
             active_transition_spring: SpringValue::new(
                 self.active as usize as f32,
                 self.active_transition_spring
-                    .unwrap_or(default_effects(motion::Scheme::default())),
+                    .unwrap_or(motion::Scheme::default().default_effects()),
                 now,
             ),
             color_spring: SpringValue::new(
                 colors,
                 self.color_spring
-                    .unwrap_or(fast_effects(motion::Scheme::default())),
+                    .unwrap_or(motion::Scheme::default().fast_effects()),
                 now,
             ),
         };
