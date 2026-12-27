@@ -223,12 +223,21 @@ impl SimulatedSpring {
 
     /// Advances the spring by the time elapsed since the last call.
     ///
+    /// Snaps to the target the moment the spring settles, so a resting position reads exactly
+    /// `1.0` instead of stopping short by the rest tolerance.
+    ///
     /// Does nothing once the spring is at rest, so the caller can keep stepping
     /// every frame without checking first.
     pub fn step(&mut self, now: Instant) {
         let delta_time = now.duration_since(self.time).as_secs_f32();
         self.time = now;
-        if self.is_at_rest() || delta_time == 0.0 {
+
+        if self.is_at_rest() {
+            self.snap();
+            return;
+        }
+
+        if delta_time == 0.0 {
             return;
         }
         let zeta = self.model.damping.max(0.0);
@@ -286,12 +295,23 @@ impl SimulatedSpring {
 
         self.position = Self::TARGET + x;
         self.velocity = v;
+
+        if self.is_at_rest() {
+            self.snap();
+        }
     }
 
     /// Whether the spring has settled close enough to its target to stop.
+    ///
+    /// A spring brought to rest by [`step`](Self::step) sits exactly on the target.
     pub fn is_at_rest(&self) -> bool {
         (self.position - Self::TARGET).abs() <= Self::POSITION_EPSILON
             && self.velocity.abs() <= Self::VELOCITY_EPSILON
+    }
+
+    fn snap(&mut self) {
+        self.position = Self::TARGET;
+        self.velocity = 0.0;
     }
 }
 
@@ -413,6 +433,8 @@ where
     }
 
     /// Returns the current interpolated value.
+    ///
+    /// Reads exactly `to` once the spring has settled.
     pub fn value(&self) -> T {
         self.from
             .clone()
@@ -444,11 +466,73 @@ where
         self.to = value;
 
         self.spring.reset(now);
-        self.spring.position = SimulatedSpring::TARGET;
+        self.spring.snap();
     }
 
     /// Whether the spring has settled close enough to its target to stop.
     pub fn is_at_rest(&self) -> bool {
         self.spring.is_at_rest()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+
+    const FRAME: Duration = Duration::from_millis(16);
+
+    /// Steps once per frame until the spring reports rest, then runs one extra frame.
+    fn settle(mut now: Instant, mut step: impl FnMut(Instant) -> bool) {
+        for _ in 0..600 {
+            now += FRAME;
+            if step(now) {
+                step(now + FRAME);
+                return;
+            }
+        }
+        panic!("spring never came to rest");
+    }
+
+    #[test]
+    fn resting_spring_sits_exactly_on_the_target() {
+        let start = Instant::now();
+        let mut spring = SimulatedSpring::new(Spring::new(1.0, 4000.0), start);
+
+        settle(start, |now| {
+            spring.step(now);
+            spring.is_at_rest()
+        });
+
+        assert_eq!(spring.position, 1.0);
+        assert_eq!(spring.velocity, 0.0);
+    }
+
+    #[test]
+    fn stepping_a_resting_spring_brings_it_to_the_target() {
+        let start = Instant::now();
+        let mut spring = SimulatedSpring::new(Spring::new(1.0, 4000.0), start);
+
+        // Inside the rest tolerance, so the spring reads as settled without being on target.
+        spring.position = SimulatedSpring::TARGET - SimulatedSpring::POSITION_EPSILON / 2.0;
+
+        assert!(spring.is_at_rest());
+        spring.step(start + FRAME);
+
+        assert_eq!(spring.position, SimulatedSpring::TARGET);
+    }
+
+    #[test]
+    fn settled_value_reaches_the_target_exactly() {
+        let start = Instant::now();
+        let mut value = SpringValue::new(10.0, Spring::new(1.0, 4000.0), start);
+        value.set_target(100.0, start);
+
+        settle(start, |now| {
+            value.step(now);
+            value.is_at_rest()
+        });
+
+        assert_eq!(value.value(), 100.0);
     }
 }
