@@ -53,32 +53,31 @@
 		}
 
 		#gpu-warning {
-			position: fixed;
-			top: 0;
-			left: 0;
-			right: 0;
-			z-index: 10;
+			max-width: 28em;
+			margin: 12px auto 0;
 			padding: 10px 16px;
+			border-radius: 8px;
 			background: var(--warning-surface);
 			color: var(--warning-on-surface);
-			font-size: 14px;
-			line-height: 1.5;
-			text-align: center;
 		}
 	</style>
 
 	<link data-trunk rel="rust" href="../demos/showcase" data-bin="showcase" />
 </head>
 <body>
-	<div id="gpu-warning" hidden>
-		WebGPU is not available in this browser, so the showcase falls back to WebGL.
-		Without hardware acceleration it can feel choppy.
+	<div id="status">
+		<div>
+			<div id="status-text">Loading the showcase…</div>
+			<div id="gpu-warning" hidden>
+				WebGPU is not available in this browser, so the showcase falls back to WebGL.
+				Without hardware acceleration it can feel choppy.
+			</div>
+		</div>
 	</div>
-
-	<div id="status">Loading the showcase…</div>
 
 	<script>
 		const status = document.getElementById("status");
+		const statusText = document.getElementById("status-text");
 		const gpuWarning = document.getElementById("gpu-warning");
 
 		function showFailure(error) {
@@ -87,23 +86,29 @@
 			}
 
 			status.style.opacity = "1";
-			status.textContent = `Failed to start the showcase: ${error}`;
+			statusText.textContent = `Failed to start the showcase: ${error}`;
 			console.error(error);
 		}
 
 		async function warnIfNoWebGpu() {
+			const showWarning = () => {
+				if (gpuWarning.isConnected) {
+					gpuWarning.hidden = false;
+				}
+			};
+
 			if (!("gpu" in navigator)) {
-				gpuWarning.hidden = false;
+				showWarning();
 				return;
 			}
 
 			try {
 				const adapter = await navigator.gpu.requestAdapter();
 				if (!adapter) {
-					gpuWarning.hidden = false;
+					showWarning();
 				}
 			} catch {
-				gpuWarning.hidden = false;
+				showWarning();
 			}
 		}
 

@@ -144,6 +144,7 @@ pub struct RangeSlider<'a, T, Message> {
     range: RangeInclusive<T>,
     step: T,
     shift_step: Option<T>,
+    keyboard: bool,
     lower: T,
     upper: T,
     min_separation: Option<T>,
@@ -200,6 +201,7 @@ where
 
             step: T::from(1),
             shift_step: None,
+            keyboard: false,
             lower,
             upper,
             min_separation: None,
@@ -281,6 +283,12 @@ where
     #[must_use]
     pub fn upper_enabled(mut self, enabled: bool) -> Self {
         self.upper_enabled = enabled;
+        self
+    }
+
+    #[must_use]
+    pub fn keyboard(mut self, keyboard: bool) -> Self {
+        self.keyboard = keyboard;
         self
     }
 
@@ -938,7 +946,7 @@ where
                 }
             }
             Event::Keyboard(keyboard::Event::KeyPressed { key, .. }) => {
-                if state.common.is_focused && enabled {
+                if self.keyboard && state.common.is_focused && enabled {
                     let range = range_f64(&self.range);
                     let step = keyboard_step(
                         self.step,
@@ -980,7 +988,7 @@ where
                 key: Key::Named(key::Named::Escape),
                 ..
             }) => {
-                if state.common.is_focused {
+                if self.keyboard && state.common.is_focused {
                     state.common.set_focused(false);
                     shell.request_redraw();
                     shell.capture_event();

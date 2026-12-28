@@ -50,14 +50,12 @@ jobs:
           # so keep their caches apart.
           key: ${{ runner.os }}-pages
 
-      # `wasm-bindgen` refuses to process a module built by a different
       - name: Install Trunk
         uses: taiki-e/install-action@v2
         with:
           tool: trunk@0.22.2
 
       - name: Build the showcase for the web
-
         run: trunk build --release
 
       - name: Generate rustdoc documentation
@@ -65,8 +63,6 @@ jobs:
 
       - name: Assemble the site
         run: |
-          # Trunk already emitted the showcase into `publish`; the API reference
-          # is added next to it.
           cp -r ./target/doc/. ./publish/
 
       - name: Upload artifact

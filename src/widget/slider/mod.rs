@@ -500,6 +500,7 @@ pub struct Slider<'a, T, Message> {
     range: RangeInclusive<T>,
     step: T,
     shift_step: Option<T>,
+    keyboard: bool,
     value: T,
     default: Option<T>,
     on_change: Option<Box<dyn Fn(T) -> Message + 'a>>,
@@ -549,6 +550,7 @@ where
 
             step: T::from(1),
             shift_step: None,
+            keyboard: false,
             on_change: Some(Box::new(on_change)),
             on_release: None,
             width: Length::Fill,
@@ -616,6 +618,12 @@ where
     #[must_use]
     pub fn shift_step(mut self, shift_step: impl Into<T>) -> Self {
         self.shift_step = Some(shift_step.into());
+        self
+    }
+
+    #[must_use]
+    pub fn keyboard(mut self, keyboard: bool) -> Self {
+        self.keyboard = keyboard;
         self
     }
 
@@ -1053,7 +1061,7 @@ where
                 }
             }
             Event::Keyboard(keyboard::Event::KeyPressed { key, .. }) => {
-                if !state.common.is_focused || !enabled {
+                if !self.keyboard || !state.common.is_focused || !enabled {
                     return;
                 }
 
@@ -1089,7 +1097,7 @@ where
                 key: Key::Named(key::Named::Escape),
                 ..
             }) => {
-                if state.common.is_focused {
+                if self.keyboard && state.common.is_focused {
                     state.common.set_focused(false);
                     shell.request_redraw();
                     shell.capture_event();
