@@ -1,4 +1,4 @@
-//! Material Design 3 motion physics: spring presets, simulation and interpolation.
+//! Material Design 3 motion physics.
 //!
 //! Motion runs on physics instead of durations and easing curves. A spring has a damping ratio
 //! and a stiffness, so an animation can be interrupted and retargeted mid-flight. It continues from
@@ -8,6 +8,10 @@
 //!
 //! **Note**: Enable the `iced` feature to interpolate `Color`, `Radians` and
 //! `Radius`.
+//!
+//! A [`SpringModel`] is the behavior, a [`Spring`] is the running simulation you step it through,
+//! and a [`ValueSpring`] animates an [`Interpolable`] value with one. [`SpatialModel`] may
+//! overshoot; [`EffectsModel`] never does; [`NoSpring`] lands on the target in a single step.
 //!
 //! Pick presets through [`Scheme::fast_spatial`] and its siblings rather than by hand. They
 //! resolve from the scheme they are called on, so switching schemes updates every animation at
@@ -39,30 +43,30 @@
 use std::time::Instant;
 
 /// Spatial spring for small, fast movement. Settles without visible bounce.
-pub const FAST_SPATIAL_STANDARD: Spring = Spring::new(0.9, 1400.0);
+pub const FAST_SPATIAL_STANDARD: SpatialModel = SpatialModel::new(0.9, 1400.0);
 /// Effects spring for quick color and opacity changes. Never overshoots.
-pub const FAST_EFFECTS_STANDARD: Spring = Spring::new(1.0, 3800.0);
+pub const FAST_EFFECTS_STANDARD: EffectsModel = EffectsModel::new(1.0, 3800.0);
 /// Spatial spring for most movement. Settles without visible bounce.
-pub const DEFAULT_SPATIAL_STANDARD: Spring = Spring::new(0.9, 700.0);
+pub const DEFAULT_SPATIAL_STANDARD: SpatialModel = SpatialModel::new(0.9, 700.0);
 /// Effects spring for most color and opacity changes. Never overshoots.
-pub const DEFAULT_EFFECTS_STANDARD: Spring = Spring::new(1.0, 1600.0);
+pub const DEFAULT_EFFECTS_STANDARD: EffectsModel = EffectsModel::new(1.0, 1600.0);
 /// Spatial spring for large or full-screen movement. Settles without visible bounce.
-pub const SLOW_SPATIAL_STANDARD: Spring = Spring::new(0.9, 300.0);
+pub const SLOW_SPATIAL_STANDARD: SpatialModel = SpatialModel::new(0.9, 300.0);
 /// Effects spring for slow fades, such as a full-screen scrim. Never overshoots.
-pub const SLOW_EFFECTS_STANDARD: Spring = Spring::new(1.0, 800.0);
+pub const SLOW_EFFECTS_STANDARD: EffectsModel = EffectsModel::new(1.0, 800.0);
 
 /// Spatial spring for small, fast movement. The bounciest spring in the system.
-pub const FAST_SPATIAL_EXPRESSIVE: Spring = Spring::new(0.6, 800.0);
+pub const FAST_SPATIAL_EXPRESSIVE: SpatialModel = SpatialModel::new(0.6, 800.0);
 /// Effects spring for quick color and opacity changes. Never overshoots.
-pub const FAST_EFFECTS_EXPRESSIVE: Spring = Spring::new(1.0, 3800.0);
+pub const FAST_EFFECTS_EXPRESSIVE: EffectsModel = EffectsModel::new(1.0, 3800.0);
 /// Spatial spring for most movement. Overshoots slightly on arrival.
-pub const DEFAULT_SPATIAL_EXPRESSIVE: Spring = Spring::new(0.8, 380.0);
+pub const DEFAULT_SPATIAL_EXPRESSIVE: SpatialModel = SpatialModel::new(0.8, 380.0);
 /// Effects spring for most color and opacity changes. Never overshoots.
-pub const DEFAULT_EFFECTS_EXPRESSIVE: Spring = Spring::new(1.0, 1600.0);
+pub const DEFAULT_EFFECTS_EXPRESSIVE: EffectsModel = EffectsModel::new(1.0, 1600.0);
 /// Spatial spring for large or full-screen movement. Overshoots slightly on arrival.
-pub const SLOW_SPATIAL_EXPRESSIVE: Spring = Spring::new(0.8, 200.0);
+pub const SLOW_SPATIAL_EXPRESSIVE: SpatialModel = SpatialModel::new(0.8, 200.0);
 /// Effects spring for slow fades, such as a full-screen scrim. Never overshoots.
-pub const SLOW_EFFECTS_EXPRESSIVE: Spring = Spring::new(1.0, 800.0);
+pub const SLOW_EFFECTS_EXPRESSIVE: EffectsModel = EffectsModel::new(1.0, 800.0);
 
 /// Selects a Material Design 3 motion scheme.
 ///
@@ -82,7 +86,7 @@ impl Scheme {
     /// Returns the fast spatial spring.
     ///
     /// Use for small elements that move quickly.
-    pub fn fast_spatial(self) -> Spring {
+    pub fn fast_spatial(self) -> SpatialModel {
         match self {
             Scheme::Expressive => FAST_SPATIAL_EXPRESSIVE,
             Scheme::Standard => FAST_SPATIAL_STANDARD,
@@ -92,7 +96,7 @@ impl Scheme {
     /// Returns the fast effects spring.
     ///
     /// Use for quick color and opacity changes.
-    pub fn fast_effects(self) -> Spring {
+    pub fn fast_effects(self) -> EffectsModel {
         match self {
             Scheme::Expressive => FAST_EFFECTS_EXPRESSIVE,
             Scheme::Standard => FAST_EFFECTS_STANDARD,
@@ -102,7 +106,7 @@ impl Scheme {
     /// Returns the default spatial spring.
     ///
     /// Use for most movement.
-    pub fn default_spatial(self) -> Spring {
+    pub fn default_spatial(self) -> SpatialModel {
         match self {
             Scheme::Expressive => DEFAULT_SPATIAL_EXPRESSIVE,
             Scheme::Standard => DEFAULT_SPATIAL_STANDARD,
@@ -112,7 +116,7 @@ impl Scheme {
     /// Returns the default effects spring.
     ///
     /// Use for most color and opacity changes.
-    pub fn default_effects(self) -> Spring {
+    pub fn default_effects(self) -> EffectsModel {
         match self {
             Scheme::Expressive => DEFAULT_EFFECTS_EXPRESSIVE,
             Scheme::Standard => DEFAULT_EFFECTS_STANDARD,
@@ -122,7 +126,7 @@ impl Scheme {
     /// Returns the slow spatial spring.
     ///
     /// Use for large or full-screen movement.
-    pub fn slow_spatial(self) -> Spring {
+    pub fn slow_spatial(self) -> SpatialModel {
         match self {
             Scheme::Expressive => SLOW_SPATIAL_EXPRESSIVE,
             Scheme::Standard => SLOW_SPATIAL_STANDARD,
@@ -132,7 +136,7 @@ impl Scheme {
     /// Returns the slow effects spring.
     ///
     /// Use for slow fades, such as a full-screen scrim.
-    pub fn slow_effects(self) -> Spring {
+    pub fn slow_effects(self) -> EffectsModel {
         match self {
             Scheme::Expressive => SLOW_EFFECTS_EXPRESSIVE,
             Scheme::Standard => SLOW_EFFECTS_STANDARD,
@@ -140,33 +144,129 @@ impl Scheme {
     }
 }
 
-/// A damping ratio and stiffness pair that defines a spring's motion.
+/// How a spring reacts to being away from its target.
 ///
-/// Pass it to [`SimulatedSpring`] or [`SpringValue`] to animate a value.
-#[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
-pub struct Spring {
-    /// Damping ratio. Values below `1.0` overshoot; `1.0` and above do not.
-    pub damping: f32,
-    /// Spring constant. Higher values settle faster.
-    pub stiffness: f32,
+/// Implemented by [`SpatialModel`] and [`EffectsModel`]. Implement it to add your own behavior,
+/// then pass it to [`Spring::step`].
+pub trait SpringModel {
+    /// Returns the position and velocity after `delta_time` seconds of motion towards `target`.
+    ///
+    /// `velocity` is in units per second.
+    fn step(&self, position: f32, velocity: f32, target: f32, delta_time: f32) -> (f32, f32);
 }
 
-impl Spring {
-    /// Creates a spring from a damping ratio and a stiffness.
+/// Integrates a damped spring one step, returning `(position, velocity)`.
+fn solve(
+    damping: f32,
+    stiffness: f32,
+    position: f32,
+    velocity: f32,
+    target: f32,
+    delta_time: f32,
+) -> (f32, f32) {
+    // No time passed, so the physics are the identity. Kept here rather than in `Spring::step`
+    // so a model that does not use this solver can still act on a zero step.
+    if delta_time == 0.0 {
+        return (position, velocity);
+    }
+
+    let zeta = damping.max(0.0);
+    let omega = stiffness.max(0.0).sqrt();
+
+    if omega == 0.0 {
+        return (position, velocity);
+    }
+
+    // Solve relative to the target.
+    let x0 = position - target;
+    let v0 = velocity;
+
+    let (x, v) = if zeta < 1.0 {
+        // Underdamped: produces overshoot.
+        let decay = -zeta * omega;
+        let frequency = omega * (1.0 - zeta * zeta).sqrt();
+
+        let a = x0;
+        let b = (v0 - decay * x0) / frequency;
+
+        let envelope = (decay * delta_time).exp();
+        let angle = frequency * delta_time;
+        let sin = angle.sin();
+        let cos = angle.cos();
+
+        let x = envelope * (a * cos + b * sin);
+        let v = envelope * ((decay * a + frequency * b) * cos + (decay * b - frequency * a) * sin);
+        (x, v)
+    } else if zeta == 1.0 {
+        // Critically damped: fastest motion without overshoot.
+        let envelope = (-omega * delta_time).exp();
+        let b = v0 + omega * x0;
+
+        let x = envelope * (x0 + b * delta_time);
+        let v = envelope * (v0 - omega * b * delta_time);
+        (x, v)
+    } else {
+        // Overdamped: slower motion without overshoot.
+        let root = (zeta * zeta - 1.0).sqrt();
+        let r1 = -omega * (zeta - root);
+        let r2 = -omega * (zeta + root);
+
+        let a = (v0 - r2 * x0) / (r1 - r2);
+        let b = x0 - a;
+
+        let e1 = (r1 * delta_time).exp();
+        let e2 = (r2 * delta_time).exp();
+
+        let x = a * e1 + b * e2;
+        let v = a * r1 * e1 + b * r2 * e2;
+        (x, v)
+    };
+
+    (target + x, v)
+}
+
+/// A spring model with no damping constraint beyond `0.0`, so it may overshoot its target.
+///
+/// Pass it to [`Spring::step`] or [`ValueSpring::step`] to animate a value.
+#[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
+pub struct SpatialModel {
+    damping: f32,
+    stiffness: f32,
+}
+
+impl SpatialModel {
+    /// Creates a model from a damping ratio and a stiffness.
+    ///
+    /// `damping` is clamped into `0.0..=f32::MAX`, so a negative ratio or a non-finite value
+    /// cannot be built.
     pub const fn new(damping: f32, stiffness: f32) -> Self {
+        // NaN fails the comparison and lands on the lower bound. The second pass then turns
+        // infinities into the upper bound.
+        let damping = if damping >= 0.0 { damping } else { 0.0 };
+        let damping = if damping <= f32::MAX {
+            damping
+        } else {
+            f32::MAX
+        };
+
         Self { damping, stiffness }
+    }
+
+    /// Returns the damping ratio in use.
+    pub fn damping(self) -> f32 {
+        self.damping
+    }
+
+    /// Returns the spring constant.
+    pub fn stiffness(self) -> f32 {
+        self.stiffness
     }
 
     /// Returns the fraction of the displacement the spring overshoots on its first peak.
     ///
-    /// Returns `0.0` at a damping ratio of `1.0` or above, and `INFINITY` when
-    /// the ratio is `NaN` or negative.
+    /// Returns `0.0` at a damping ratio of `1.0` or above.
     pub fn overshoot_ratio(self) -> f32 {
         let zeta = self.damping;
-
-        if zeta.is_nan() || zeta < 0.0 {
-            return f32::INFINITY;
-        }
 
         if zeta >= 1.0 {
             return 0.0;
@@ -183,14 +283,100 @@ impl Spring {
     }
 }
 
-/// A spring driven from `0.0` towards a target of `1.0` over time.
+impl SpringModel for SpatialModel {
+    fn step(&self, position: f32, velocity: f32, target: f32, delta_time: f32) -> (f32, f32) {
+        solve(
+            self.damping,
+            self.stiffness,
+            position,
+            velocity,
+            target,
+            delta_time,
+        )
+    }
+}
+
+/// A spring model that settles without bouncing past its target.
+///
+/// The damping ratio is clamped into `1.0..=f32::MAX`, which makes the spring critically damped
+/// or overdamped. Use it for color, opacity and elevation changes, where a bounce would flash a
+/// wrong value on the way.
+#[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
+pub struct EffectsModel {
+    damping: f32,
+    stiffness: f32,
+}
+
+impl EffectsModel {
+    /// Creates a model from a damping ratio and a stiffness.
+    ///
+    /// `damping` is clamped into `1.0..=f32::MAX`, so the model cannot be built to overshoot.
+    pub const fn new(damping: f32, stiffness: f32) -> Self {
+        let damping = if damping >= 1.0 { damping } else { 1.0 };
+        let damping = if damping <= f32::MAX {
+            damping
+        } else {
+            f32::MAX
+        };
+
+        Self { damping, stiffness }
+    }
+
+    /// Returns the damping ratio in use, always `1.0` or above.
+    pub fn damping(self) -> f32 {
+        self.damping
+    }
+
+    /// Returns the spring constant. Higher values settle faster.
+    pub fn stiffness(self) -> f32 {
+        self.stiffness
+    }
+}
+
+impl SpringModel for EffectsModel {
+    fn step(&self, position: f32, velocity: f32, target: f32, delta_time: f32) -> (f32, f32) {
+        // Clamped a second time so the motion stays critically damped or overdamped even if a
+        // construction path added later inside this crate bypasses `new`.
+        solve(
+            self.damping.max(1.0),
+            self.stiffness,
+            position,
+            velocity,
+            target,
+            delta_time,
+        )
+    }
+}
+
+impl From<EffectsModel> for SpatialModel {
+    fn from(effects: EffectsModel) -> Self {
+        SpatialModel::new(effects.damping, effects.stiffness)
+    }
+}
+
+/// A model that puts the spring on its target in a single step, with no motion in between.
+///
+/// Use it to turn animation off while keeping the same code path, such as for reduced motion.
+/// Pass it to [`Spring::step`] or [`ValueSpring::step`] like any other model.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct NoSpring;
+
+impl SpringModel for NoSpring {
+    fn step(&self, _position: f32, _velocity: f32, target: f32, _delta_time: f32) -> (f32, f32) {
+        (target, 0.0)
+    }
+}
+
+/// A running spring simulation: position, velocity and the last timestamp.
+///
+/// The simulation holds no behavior of its own. Pass the [`SpringModel`] to
+/// [`step`](Self::step) on every call, so the model comes from the same place as the rest of your
+/// widget's properties and never has to be copied into state.
 ///
 /// Position is normalized, so scale it against your own start and target values. Call
 /// [`step`](Self::step) once per frame.
 #[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
-pub struct SimulatedSpring {
-    /// The spring model being simulated.
-    pub model: Spring,
+pub struct Spring {
     /// Current position along the `0.0` to `1.0` range.
     pub position: f32,
     /// Current rate of change, in units per second.
@@ -199,15 +385,14 @@ pub struct SimulatedSpring {
     pub time: Instant,
 }
 
-impl SimulatedSpring {
+impl Spring {
     const TARGET: f32 = 1.0;
     const POSITION_EPSILON: f32 = 0.001;
     const VELOCITY_EPSILON: f32 = 0.001;
 
-    /// Starts a spring at rest at `0.0`, with `now` as the first timestamp.
-    pub fn new(spring: Spring, now: Instant) -> Self {
+    /// Starts the spring at position `0.0` with no velocity, using `now` as the first timestamp.
+    pub fn new(now: Instant) -> Self {
         Self {
-            model: spring,
             position: 0.0,
             velocity: 0.0,
             time: now,
@@ -221,14 +406,14 @@ impl SimulatedSpring {
         self.time = now;
     }
 
-    /// Advances the spring by the time elapsed since the last call.
+    /// Advances the spring by the time elapsed since the last call, under `model`.
     ///
     /// Snaps to the target the moment the spring settles, so a resting position reads exactly
     /// `1.0` instead of stopping short by the rest tolerance.
     ///
     /// Does nothing once the spring is at rest, so the caller can keep stepping
     /// every frame without checking first.
-    pub fn step(&mut self, now: Instant) {
+    pub fn step(&mut self, model: impl SpringModel, now: Instant) {
         let delta_time = now.duration_since(self.time).as_secs_f32();
         self.time = now;
 
@@ -237,64 +422,11 @@ impl SimulatedSpring {
             return;
         }
 
-        if delta_time == 0.0 {
-            return;
-        }
-        let zeta = self.model.damping.max(0.0);
-        let omega = self.model.stiffness.max(0.0).sqrt();
+        let (position, velocity) =
+            model.step(self.position, self.velocity, Self::TARGET, delta_time);
 
-        if omega == 0.0 {
-            return;
-        }
-
-        // Solve relative to the target.
-        let x0 = self.position - Self::TARGET;
-        let v0 = self.velocity;
-
-        let (x, v) = if zeta < 1.0 {
-            // Underdamped: produces overshoot.
-            let decay = -zeta * omega;
-            let frequency = omega * (1.0 - zeta * zeta).sqrt();
-
-            let a = x0;
-            let b = (v0 - decay * x0) / frequency;
-
-            let envelope = (decay * delta_time).exp();
-            let angle = frequency * delta_time;
-            let sin = angle.sin();
-            let cos = angle.cos();
-
-            let x = envelope * (a * cos + b * sin);
-            let v =
-                envelope * ((decay * a + frequency * b) * cos + (decay * b - frequency * a) * sin);
-            (x, v)
-        } else if zeta == 1.0 {
-            // Critically damped: fastest motion without overshoot.
-            let envelope = (-omega * delta_time).exp();
-            let b = v0 + omega * x0;
-
-            let x = envelope * (x0 + b * delta_time);
-            let v = envelope * (v0 - omega * b * delta_time);
-            (x, v)
-        } else {
-            // Overdamped: slower motion without overshoot.
-            let root = (zeta * zeta - 1.0).sqrt();
-            let r1 = -omega * (zeta - root);
-            let r2 = -omega * (zeta + root);
-
-            let a = (v0 - r2 * x0) / (r1 - r2);
-            let b = x0 - a;
-
-            let e1 = (r1 * delta_time).exp();
-            let e2 = (r2 * delta_time).exp();
-
-            let x = a * e1 + b * e2;
-            let v = a * r1 * e1 + b * r2 * e2;
-            (x, v)
-        };
-
-        self.position = Self::TARGET + x;
-        self.velocity = v;
+        self.position = position;
+        self.velocity = velocity;
 
         if self.is_at_rest() {
             self.snap();
@@ -401,13 +533,13 @@ mod iced {
 #[cfg(feature = "iced")]
 pub use iced::*;
 
-/// A value animated by a [`Spring`] from `from` towards `to`.
+/// A value animated by a [`SpringModel`] from `from` towards `to`.
 ///
 /// Reads as the current interpolated value with [`value`](Self::value). When the target changes,
 /// the spring picks up from where it is instead of restarting, so motion stays continuous through a
 /// retarget.
 #[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
-pub struct SpringValue<T>
+pub struct ValueSpring<T>
 where
     T: Interpolable + Clone + PartialEq,
 {
@@ -416,19 +548,19 @@ where
     /// Where the movement is heading.
     pub to: T,
     /// The spring driving the movement.
-    pub spring: SimulatedSpring,
+    pub spring: Spring,
 }
 
-impl<T> SpringValue<T>
+impl<T> ValueSpring<T>
 where
     T: Interpolable + Clone + PartialEq,
 {
-    /// Starts a spring at rest at `initial_value`.
-    pub fn new(initial_value: T, spring: Spring, now: Instant) -> Self {
+    /// Starts the value at `initial_value`, with `now` as the first timestamp.
+    pub fn new(initial_value: T, now: Instant) -> Self {
         Self {
             from: initial_value.clone(),
             to: initial_value,
-            spring: SimulatedSpring::new(spring, now),
+            spring: Spring::new(now),
         }
     }
 
@@ -441,9 +573,9 @@ where
             .interpolate(self.to.clone(), self.spring.position)
     }
 
-    /// Advances the spring by the time elapsed since the last call.
-    pub fn step(&mut self, now: Instant) {
-        self.spring.step(now);
+    /// Advances the spring by the time elapsed since the last call, under `model`.
+    pub fn step(&mut self, model: impl SpringModel, now: Instant) {
+        self.spring.step(model, now);
     }
 
     /// Aims the spring at `target`, starting from the current value.
@@ -480,6 +612,8 @@ mod tests {
     use super::*;
     use std::time::Duration;
 
+    type Sim = Spring;
+
     const FRAME: Duration = Duration::from_millis(16);
 
     /// Steps once per frame until the spring reports rest, then runs one extra frame.
@@ -494,13 +628,30 @@ mod tests {
         panic!("spring never came to rest");
     }
 
+    /// Runs `frames` frames and returns the highest position reached.
+    fn peak_position(model: impl SpringModel + Copy, frames: u32) -> f32 {
+        let start = Instant::now();
+        let mut spring = Sim::new(start);
+        let mut now = start;
+        let mut peak = f32::MIN;
+
+        for _ in 0..frames {
+            now += FRAME;
+            spring.step(model, now);
+            peak = peak.max(spring.position);
+        }
+
+        peak
+    }
+
     #[test]
     fn resting_spring_sits_exactly_on_the_target() {
+        let model = SpatialModel::new(1.0, 4000.0);
         let start = Instant::now();
-        let mut spring = SimulatedSpring::new(Spring::new(1.0, 4000.0), start);
+        let mut spring = Sim::new(start);
 
         settle(start, |now| {
-            spring.step(now);
+            spring.step(model, now);
             spring.is_at_rest()
         });
 
@@ -510,29 +661,121 @@ mod tests {
 
     #[test]
     fn stepping_a_resting_spring_brings_it_to_the_target() {
+        let model = SpatialModel::new(1.0, 4000.0);
         let start = Instant::now();
-        let mut spring = SimulatedSpring::new(Spring::new(1.0, 4000.0), start);
+        let mut spring = Sim::new(start);
 
         // Inside the rest tolerance, so the spring reads as settled without being on target.
-        spring.position = SimulatedSpring::TARGET - SimulatedSpring::POSITION_EPSILON / 2.0;
+        spring.position = Sim::TARGET - Sim::POSITION_EPSILON / 2.0;
 
         assert!(spring.is_at_rest());
-        spring.step(start + FRAME);
+        spring.step(model, start + FRAME);
 
-        assert_eq!(spring.position, SimulatedSpring::TARGET);
+        assert_eq!(spring.position, Sim::TARGET);
     }
 
     #[test]
     fn settled_value_reaches_the_target_exactly() {
+        let model = SpatialModel::new(1.0, 4000.0);
         let start = Instant::now();
-        let mut value = SpringValue::new(10.0, Spring::new(1.0, 4000.0), start);
+        let mut value = ValueSpring::new(10.0, start);
         value.set_target(100.0, start);
 
         settle(start, |now| {
-            value.step(now);
+            value.step(model, now);
             value.is_at_rest()
         });
 
         assert_eq!(value.value(), 100.0);
+    }
+
+    #[test]
+    fn models_clamp_their_damping_into_range() {
+        assert_eq!(SpatialModel::new(0.6, 700.0).damping(), 0.6);
+        assert_eq!(SpatialModel::new(-1.0, 700.0).damping(), 0.0);
+        assert_eq!(SpatialModel::new(f32::NAN, 700.0).damping(), 0.0);
+        assert_eq!(SpatialModel::new(f32::INFINITY, 700.0).damping(), f32::MAX);
+
+        assert_eq!(EffectsModel::new(1.4, 1600.0).damping(), 1.4);
+        assert_eq!(EffectsModel::new(0.5, 1600.0).damping(), 1.0);
+        assert_eq!(EffectsModel::new(f32::NAN, 1600.0).damping(), 1.0);
+        assert_eq!(EffectsModel::new(f32::INFINITY, 1600.0).damping(), f32::MAX);
+    }
+
+    #[test]
+    fn effects_model_never_passes_the_target() {
+        // A damping ratio that would bounce if the model did not clamp it.
+        let peak = peak_position(EffectsModel::new(0.5, 800.0), 600);
+
+        assert!(peak <= 1.0, "peaked at {peak}");
+    }
+
+    #[test]
+    fn spatial_model_overshoots_the_target() {
+        let peak = peak_position(SpatialModel::new(0.6, 800.0), 600);
+
+        assert!(peak > 1.0, "peaked at {peak}");
+    }
+
+    #[test]
+    fn effects_model_converts_into_a_spatial_model() {
+        let effects = EffectsModel::new(1.4, 1600.0);
+        let spatial = SpatialModel::from(effects);
+
+        assert_eq!(spatial.damping(), effects.damping());
+        assert_eq!(spatial.stiffness(), effects.stiffness());
+    }
+
+    #[test]
+    fn no_spring_lands_on_the_target_in_one_step() {
+        let start = Instant::now();
+        let mut spring = Spring::new(start);
+
+        // Same timestamp as construction, so a zero time step must not hold it back.
+        spring.step(NoSpring, start);
+
+        assert_eq!(spring.position, 1.0);
+        assert_eq!(spring.velocity, 0.0);
+        assert!(spring.is_at_rest());
+    }
+
+    #[test]
+    fn no_spring_value_switches_to_the_target_at_once() {
+        let start = Instant::now();
+        let mut value = ValueSpring::new(10.0, start);
+        value.set_target(100.0, start);
+        value.step(NoSpring, start);
+
+        assert_eq!(value.value(), 100.0);
+        assert!(value.is_at_rest());
+    }
+
+    #[test]
+    fn a_zero_step_leaves_a_spatial_spring_untouched() {
+        let model = SpatialModel::new(0.6, 800.0);
+        let start = Instant::now();
+        let mut spring = Sim::new(start);
+
+        spring.step(model, start);
+
+        assert_eq!(spring.position, 0.0);
+        assert_eq!(spring.velocity, 0.0);
+    }
+
+    #[test]
+    fn stepping_with_a_new_model_picks_it_up_mid_flight() {
+        let start = Instant::now();
+        let mut spring = Sim::new(start);
+        spring.step(SpatialModel::new(0.6, 800.0), start + FRAME);
+
+        let mid_flight = spring.position;
+        assert!(mid_flight > 0.0 && mid_flight < 1.0);
+
+        // The next frame runs under the new model, from the position and velocity already there.
+        spring.step(NoSpring, start + 2 * FRAME);
+
+        assert_eq!(spring.position, 1.0);
+        assert_eq!(spring.velocity, 0.0);
+        assert!(mid_flight < spring.position);
     }
 }

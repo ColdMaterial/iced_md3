@@ -11,7 +11,7 @@ use iced::{
     },
 };
 
-use crate::animation::motion::{self, Spring, SpringValue};
+use crate::animation::motion::{self, SpatialModel, ValueSpring};
 
 /// Inter-button spacing recommended for extra small buttons.
 pub const SPACING_EXTRA_SMALL: Pixels = Pixels(18.0);
@@ -34,7 +34,7 @@ where
 {
     items: Vec<Element<'a, Message, Theme, Renderer>>,
     motion_scheme: Option<motion::Scheme>,
-    expansion_spring: Option<Spring>,
+    expansion_spring: Option<SpatialModel>,
     spacing: Pixels,
     expansion_ratio: f32,
 
@@ -111,14 +111,14 @@ where
 
     /// Sets the spring used for animating button sizes.
     #[must_use]
-    pub fn expansion_spring(mut self, spring: Spring) -> Self {
+    pub fn expansion_spring(mut self, spring: SpatialModel) -> Self {
         self.expansion_spring = Some(spring);
         self
     }
 
     /// Sets the spring used for animating button sizes, if `Some`.
     #[must_use]
-    pub fn expansion_spring_maybe(mut self, spring: Option<Spring>) -> Self {
+    pub fn expansion_spring_maybe(mut self, spring: Option<SpatialModel>) -> Self {
         self.expansion_spring = spring;
         self
     }
@@ -142,7 +142,7 @@ where
         self
     }
 
-    fn get_expansion_spring(&self) -> Spring {
+    fn get_expansion_spring(&self) -> SpatialModel {
         self.expansion_spring
             .unwrap_or(motion::Scheme::default().fast_spatial())
     }
@@ -150,8 +150,7 @@ where
 
 struct State {
     pressed_button: Option<usize>,
-    spring_model: Spring,
-    size_springs: Vec<SpringValue<f32>>,
+    size_springs: Vec<ValueSpring<f32>>,
     button_nodes: Vec<Node>,
 }
 
@@ -179,7 +178,7 @@ fn scale_node(node: Node, target_width: f32) -> Node {
 
 fn resize_buttons(
     mut nodes: Vec<Node>,
-    springs: &[SpringValue<f32>],
+    springs: &[ValueSpring<f32>],
     expansion_ratio: f32,
 ) -> Vec<Node> {
     let len = nodes.len();
@@ -236,18 +235,7 @@ impl State {
         }
         let now = Instant::now();
         self.size_springs
-            .resize_with(count, || SpringValue::new(0.0, self.spring_model, now));
-    }
-
-    fn update_spring_model(&mut self, model: Spring) {
-        if let Some(spring) = self.size_springs.first()
-            && spring.spring.model != model
-        {
-            self.spring_model = model;
-            for spring in &mut self.size_springs {
-                spring.spring.model = model
-            }
-        }
+            .resize_with(count, || ValueSpring::new(0.0, now));
     }
 }
 
@@ -268,15 +256,13 @@ where
 
     fn state(&self) -> tree::State {
         let now = Instant::now();
-        let model = self.get_expansion_spring();
 
         let state = State {
             pressed_button: None,
-            spring_model: model,
             size_springs: self
                 .items
                 .iter()
-                .map(|_| SpringValue::new(0.0, model, now))
+                .map(|_| ValueSpring::new(0.0, now))
                 .collect(),
             button_nodes: Vec::new(),
         };
@@ -296,7 +282,6 @@ where
         tree.diff_children(&self.items);
 
         let state = tree.state.downcast_mut::<State>();
-        state.update_spring_model(self.get_expansion_spring());
         state.update_button_count(self.items.len());
     }
 
@@ -403,11 +388,12 @@ where
         match event {
             iced::Event::Window(iced::window::Event::RedrawRequested(at)) => {
                 let mut at_rest = true;
+                let model = self.get_expansion_spring();
                 for spring in &mut state.size_springs {
                     if !spring.is_at_rest() {
                         at_rest = false;
                     }
-                    spring.step(*at);
+                    spring.step(model, *at);
                 }
 
                 if !at_rest {

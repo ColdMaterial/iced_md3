@@ -19,7 +19,7 @@ use iced_widget::text;
 use crate::{
     animation::{
         Interpolable,
-        motion::{self, Spring, SpringValue},
+        motion::{self, EffectsModel, SpatialModel, ValueSpring},
     },
     style::{DISABLED_STATE_LAYER_OPACITY, Elevation, StateLayer, shadow},
     theme::{Accent, ColorScheme},
@@ -742,8 +742,8 @@ where
     pub(crate) size: Size,
     elevation: Elevation,
     selected: Option<bool>,
-    style_spring: Option<Spring>,
-    corner_radius_spring: Option<Spring>,
+    style_spring: Option<EffectsModel>,
+    corner_radius_spring: Option<SpatialModel>,
 
     // Cache
     is_hovered: bool,
@@ -841,35 +841,35 @@ where
     }
 
     #[must_use]
-    pub fn style_spring(mut self, spring: Spring) -> Self {
+    pub fn style_spring(mut self, spring: EffectsModel) -> Self {
         self.style_spring = Some(spring);
         self
     }
 
     #[must_use]
-    pub fn style_spring_maybe(mut self, spring: Option<Spring>) -> Self {
+    pub fn style_spring_maybe(mut self, spring: Option<EffectsModel>) -> Self {
         self.style_spring = spring;
         self
     }
 
     #[must_use]
-    pub fn corner_radius_spring(mut self, spring: Spring) -> Self {
+    pub fn corner_radius_spring(mut self, spring: SpatialModel) -> Self {
         self.corner_radius_spring = Some(spring);
         self
     }
 
     #[must_use]
-    pub fn corner_radius_spring_maybe(mut self, spring: Option<Spring>) -> Self {
+    pub fn corner_radius_spring_maybe(mut self, spring: Option<SpatialModel>) -> Self {
         self.corner_radius_spring = spring;
         self
     }
 
-    fn get_style_spring(&self) -> Spring {
+    fn get_style_spring(&self) -> EffectsModel {
         self.style_spring
             .unwrap_or(motion::Scheme::default().fast_effects())
     }
 
-    fn get_corner_radius_spring(&self) -> Spring {
+    fn get_corner_radius_spring(&self) -> SpatialModel {
         self.corner_radius_spring
             .unwrap_or(motion::Scheme::default().fast_spatial())
     }
@@ -882,9 +882,9 @@ where
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct State {
     is_pressed: bool,
-    style_spring: SpringValue<StateStyle>,
+    style_spring: ValueSpring<StateStyle>,
     ripple: Ripple,
-    corner_radius_spring: Option<SpringValue<Radius>>,
+    corner_radius_spring: Option<ValueSpring<Radius>>,
     last_style: Style,
 }
 
@@ -907,7 +907,7 @@ where
         let now = Instant::now();
         let state = State {
             is_pressed: false,
-            style_spring: SpringValue::new(*style, self.get_style_spring(), now),
+            style_spring: ValueSpring::new(*style, now),
             ripple: Ripple::new(),
             corner_radius_spring: None,
             last_style: self.style,
@@ -1017,11 +1017,7 @@ where
                 size.width.min(size.height) / 2.0,
             );
             let now = Instant::now();
-            state.corner_radius_spring = Some(SpringValue::new(
-                corner_radius,
-                self.get_corner_radius_spring(),
-                now,
-            ));
+            state.corner_radius_spring = Some(ValueSpring::new(corner_radius, now));
         }
 
         let content_area_width = size.width - padding.left - padding.right;
@@ -1093,15 +1089,7 @@ where
             _ => {}
         }
 
-        let spring = self.get_style_spring();
-        if state.style_spring.spring.model != spring {
-            state.style_spring.spring.model = spring;
-        }
         let corner_radius_spring = state.corner_radius_spring.as_mut().unwrap();
-        let spring = self.get_corner_radius_spring();
-        if corner_radius_spring.spring.model != spring {
-            corner_radius_spring.spring.model = spring;
-        }
 
         let now = Instant::now();
 
@@ -1125,8 +1113,8 @@ where
             shell.request_redraw();
         }
 
-        state.style_spring.step(now);
-        corner_radius_spring.step(now);
+        state.style_spring.step(self.get_style_spring(), now);
+        corner_radius_spring.step(self.get_corner_radius_spring(), now);
     }
 
     fn draw(

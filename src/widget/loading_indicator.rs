@@ -11,9 +11,7 @@ use iced_widget::{
     canvas::{self, Fill},
 };
 
-use crate::{
-    animation::motion::SimulatedSpring, theme::ColorScheme, widget::shapes::cubics_to_iced_path,
-};
+use crate::{animation::motion::Spring, theme::ColorScheme, widget::shapes::cubics_to_iced_path};
 
 pub(crate) mod constants {
     use std::sync::LazyLock;
@@ -24,7 +22,7 @@ pub(crate) mod constants {
         shapes::{cookie4, cookie9, oval, pentagon, pill, soft_burst, sunny},
     };
 
-    use crate::animation::motion::Spring;
+    use crate::animation::motion::SpatialModel;
 
     pub const DEFAULT_CONTAINER_SIZE: Pixels = Pixels(48.0);
     pub const DEFAULT_INDICATOR_SIZE: Pixels = Pixels(38.0);
@@ -34,7 +32,7 @@ pub(crate) mod constants {
     // 200, visibilityThreshold = 0.1)`, hardcoded and independent from the
     // motion scheme. The threshold just ends the spring early; the morph
     // cycle clock plays the same role here.
-    pub const MORPH_SPRING: Spring = Spring::new(0.6, 200.0);
+    pub const MORPH_SPRING: SpatialModel = SpatialModel::new(0.6, 200.0);
     pub static CYCLE_POLYGONS: LazyLock<[RoundedPolygon; 7]> = LazyLock::new(|| {
         [
             soft_burst(),
@@ -122,7 +120,7 @@ impl LoadingIndicator {
 pub struct State {
     start: Instant,
     last_cycle: Duration,
-    spring: SimulatedSpring,
+    spring: Spring,
 }
 
 impl Default for State {
@@ -130,8 +128,8 @@ impl Default for State {
         let now = Instant::now();
 
         Self {
-            start: Instant::now(),
-            spring: SimulatedSpring::new(constants::MORPH_SPRING, now),
+            start: now,
+            spring: Spring::new(now),
             last_cycle: Duration::default(),
         }
     }
@@ -217,7 +215,7 @@ where
         _cursor: iced::advanced::mouse::Cursor,
     ) -> Option<canvas::Action<Message>> {
         let now = Instant::now();
-        state.spring.step(now);
+        state.spring.step(constants::MORPH_SPRING, now);
 
         let elapsed = Instant::now().duration_since(state.start);
         if elapsed.as_secs_f32() - state.last_cycle.as_secs_f32() > constants::MORPH_CYCLE_SECONDS {

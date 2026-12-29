@@ -14,7 +14,7 @@ use iced::advanced::renderer::Quad;
 use iced::advanced::widget::Tree;
 
 use crate::animation::motion;
-use crate::animation::motion::Spring;
+use crate::animation::motion::{EffectsModel, SpatialModel};
 use crate::theme::ColorScheme;
 
 pub use item::Content as Item;
@@ -65,8 +65,8 @@ where
     mode: Mode,
     active_index: usize,
     motion_scheme: Option<motion::Scheme>,
-    effects_spring: Option<Spring>,
-    spatial_spring: Option<Spring>,
+    effects_spring: Option<EffectsModel>,
+    spatial_spring: Option<SpatialModel>,
 
     // Cache
     item_widgets: Vec<item::Item<'a, Message, Theme, Renderer>>,
@@ -140,25 +140,25 @@ where
     }
 
     #[must_use]
-    pub fn effects_spring(mut self, spring: Spring) -> Self {
+    pub fn effects_spring(mut self, spring: EffectsModel) -> Self {
         self.effects_spring = Some(spring);
         self
     }
 
     #[must_use]
-    pub fn effects_spring_maybe(mut self, spring: Option<Spring>) -> Self {
+    pub fn effects_spring_maybe(mut self, spring: Option<EffectsModel>) -> Self {
         self.effects_spring = spring;
         self
     }
 
     #[must_use]
-    pub fn spatial_spring(mut self, spring: Spring) -> Self {
+    pub fn spatial_spring(mut self, spring: SpatialModel) -> Self {
         self.spatial_spring = Some(spring);
         self
     }
 
     #[must_use]
-    pub fn spatial_spring_maybe(mut self, spring: Option<Spring>) -> Self {
+    pub fn spatial_spring_maybe(mut self, spring: Option<SpatialModel>) -> Self {
         self.spatial_spring = spring;
         self
     }

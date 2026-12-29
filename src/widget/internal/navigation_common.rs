@@ -1,7 +1,7 @@
 use iced::{Color, advanced::text};
 
 use crate::{
-    animation::{Interpolable, motion::SpringValue},
+    animation::{Interpolable, motion::ValueSpring},
     style::StateLayer,
     theme::ColorScheme,
     widget::{self, Badge, hybrid_icon::Icon, ripple::Ripple},
@@ -56,6 +56,6 @@ impl Interpolable for Colors {
 pub struct State {
     pub is_pressed: bool,
     pub ripple: Ripple,
-    pub active_transition_spring: SpringValue<f32>,
-    pub color_spring: SpringValue<Colors>,
+    pub active_transition_spring: ValueSpring<f32>,
+    pub color_spring: ValueSpring<Colors>,
 }

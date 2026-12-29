@@ -18,7 +18,7 @@ use iced::{
 use crate::{
     animation::{
         Interpolable,
-        motion::{self, Spring, SpringValue},
+        motion::{self, EffectsModel, SpatialModel, ValueSpring},
     },
     style::StateLayer,
     theme::{Accent, ColorScheme},
@@ -95,8 +95,8 @@ where
 {
     style: Style,
     size: Option<fab::Size>,
-    spatial_spring: Option<Spring>,
-    effects_spring: Option<Spring>,
+    spatial_spring: Option<SpatialModel>,
+    effects_spring: Option<EffectsModel>,
     items: Vec<Element<'a, Message, Theme, Renderer>>,
 
     // Cache
@@ -165,36 +165,46 @@ where
     }
 
     #[must_use]
-    pub fn spatial_spring(mut self, spring: Spring) -> Self {
+    pub fn spatial_spring(mut self, spring: SpatialModel) -> Self {
         self.spatial_spring = Some(spring);
         self
     }
 
     #[must_use]
-    pub fn spatial_spring_maybe(mut self, spring: Option<Spring>) -> Self {
+    pub fn spatial_spring_maybe(mut self, spring: Option<SpatialModel>) -> Self {
         self.spatial_spring = spring;
         self
     }
 
     #[must_use]
-    pub fn effects_spring(mut self, spring: Spring) -> Self {
+    pub fn effects_spring(mut self, spring: EffectsModel) -> Self {
         self.effects_spring = Some(spring);
         self
     }
 
     #[must_use]
-    pub fn effects_spring_maybe(mut self, spring: Option<Spring>) -> Self {
+    pub fn effects_spring_maybe(mut self, spring: Option<EffectsModel>) -> Self {
         self.effects_spring = spring;
         self
+    }
+
+    fn spatial_model(&self) -> SpatialModel {
+        self.spatial_spring
+            .unwrap_or_else(|| motion::Scheme::default().fast_spatial())
+    }
+
+    fn effects_model(&self) -> EffectsModel {
+        self.effects_spring
+            .unwrap_or_else(|| motion::Scheme::default().fast_effects())
     }
 }
 
 struct State {
     is_expanded: bool,
     is_pressed: bool,
-    style_spring: SpringValue<StateStyle>,
-    icon_rotation_spring: SpringValue<Radians>,
-    corner_radius_spring: SpringValue<Radius>,
+    style_spring: ValueSpring<StateStyle>,
+    icon_rotation_spring: ValueSpring<Radians>,
+    corner_radius_spring: ValueSpring<Radius>,
     ripple: Ripple,
     last_style: Style,
 }
@@ -215,22 +225,12 @@ where
 
     fn state(&self) -> tree::State {
         let now = Instant::now();
-        let spatial_spring = self
-            .spatial_spring
-            .unwrap_or(motion::Scheme::default().fast_spatial());
-        let effects_spring = self
-            .effects_spring
-            .unwrap_or(motion::Scheme::default().fast_effects());
         let state = State {
             is_expanded: false,
             is_pressed: false,
-            style_spring: SpringValue::new(self.style.collapsed, effects_spring, now),
-            icon_rotation_spring: SpringValue::new(Radians(0.0), spatial_spring, now),
-            corner_radius_spring: SpringValue::new(
-                self.size.unwrap_or_default().rounding(),
-                spatial_spring,
-                now,
-            ),
+            style_spring: ValueSpring::new(self.style.collapsed, now),
+            icon_rotation_spring: ValueSpring::new(Radians(0.0), now),
+            corner_radius_spring: ValueSpring::new(self.size.unwrap_or_default().rounding(), now),
             ripple: Ripple::new(),
             last_style: self.style,
         };
@@ -361,20 +361,6 @@ where
             _ => {}
         }
 
-        if let Some(spring) = self.spatial_spring {
-            if state.icon_rotation_spring.spring.model != spring {
-                state.icon_rotation_spring.spring.model = spring;
-            }
-            if state.corner_radius_spring.spring.model != spring {
-                state.corner_radius_spring.spring.model = spring;
-            }
-        }
-        if let Some(spring) = self.effects_spring
-            && state.style_spring.spring.model != spring
-        {
-            state.style_spring.spring.model = spring;
-        }
-
         let now = Instant::now();
         let (style, corner_radius, icon_rotation) = match state.is_expanded {
             true => {
@@ -406,9 +392,9 @@ where
             shell.request_redraw();
         }
 
-        state.style_spring.step(now);
-        state.corner_radius_spring.step(now);
-        state.icon_rotation_spring.step(now);
+        state.style_spring.step(self.effects_model(), now);
+        state.corner_radius_spring.step(self.spatial_model(), now);
+        state.icon_rotation_spring.step(self.spatial_model(), now);
     }
 
     fn mouse_interaction(

@@ -6,7 +6,7 @@ use iced::{
 };
 
 use crate::{
-    animation::motion::{self, Spring},
+    animation::motion::{self, EffectsModel, SpatialModel},
     style::StateLayer,
     theme::ColorScheme,
     widget::{
@@ -137,8 +137,8 @@ where
     item_alignment: ItemAlignment,
     container_vertical_padding: Option<f32>,
     motion_scheme: Option<motion::Scheme>,
-    item_active_transition_spring: Option<Spring>,
-    item_color_spring: Option<Spring>,
+    item_active_transition_spring: Option<SpatialModel>,
+    item_color_spring: Option<EffectsModel>,
 
     menu_button: Option<Element<'a, Message, Theme, Renderer>>,
     fab_element: Option<Element<'a, Message, Theme, Renderer>>,
@@ -273,25 +273,25 @@ where
     }
 
     #[must_use]
-    pub fn item_active_transition_spring(mut self, spring: Spring) -> Self {
+    pub fn item_active_transition_spring(mut self, spring: SpatialModel) -> Self {
         self.item_active_transition_spring = Some(spring);
         self
     }
 
     #[must_use]
-    pub fn item_active_transition_spring_maybe(mut self, spring: Option<Spring>) -> Self {
+    pub fn item_active_transition_spring_maybe(mut self, spring: Option<SpatialModel>) -> Self {
         self.item_active_transition_spring = spring;
         self
     }
 
     #[must_use]
-    pub fn item_color_spring(mut self, spring: Spring) -> Self {
+    pub fn item_color_spring(mut self, spring: EffectsModel) -> Self {
         self.item_color_spring = Some(spring);
         self
     }
 
     #[must_use]
-    pub fn item_color_spring_maybe(mut self, spring: Option<Spring>) -> Self {
+    pub fn item_color_spring_maybe(mut self, spring: Option<EffectsModel>) -> Self {
         self.item_color_spring = spring;
         self
     }

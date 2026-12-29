@@ -3,7 +3,7 @@
 use iced::{Element, Font, Length, Padding, Pixels, border::Radius, padding};
 
 use crate::{
-    animation::motion::{self, Spring},
+    animation::motion::{self, EffectsModel, SpatialModel},
     widget::{
         button::{self, Content, CornerRadius, CornerStyle, Style},
         button_group::standard::{self, GroupItem},
@@ -122,9 +122,9 @@ where
     size: Size,
     label_font: Option<Font>,
     motion_scheme: Option<motion::Scheme>,
-    style_spring: Option<Spring>,
-    corner_radius_spring: Option<Spring>,
-    button_expansion_spring: Option<Spring>,
+    style_spring: Option<EffectsModel>,
+    corner_radius_spring: Option<SpatialModel>,
+    button_expansion_spring: Option<SpatialModel>,
     expansion_ratio: f32,
 }
 
@@ -192,37 +192,37 @@ where
     }
 
     #[must_use]
-    pub fn style_spring(mut self, spring: Spring) -> Self {
+    pub fn style_spring(mut self, spring: EffectsModel) -> Self {
         self.style_spring = Some(spring);
         self
     }
 
     #[must_use]
-    pub fn style_spring_maybe(mut self, spring: Option<Spring>) -> Self {
+    pub fn style_spring_maybe(mut self, spring: Option<EffectsModel>) -> Self {
         self.style_spring = spring;
         self
     }
 
     #[must_use]
-    pub fn corner_radius_spring(mut self, spring: Spring) -> Self {
+    pub fn corner_radius_spring(mut self, spring: SpatialModel) -> Self {
         self.corner_radius_spring = Some(spring);
         self
     }
 
     #[must_use]
-    pub fn corner_radius_spring_maybe(mut self, spring: Option<Spring>) -> Self {
+    pub fn corner_radius_spring_maybe(mut self, spring: Option<SpatialModel>) -> Self {
         self.corner_radius_spring = spring;
         self
     }
 
     #[must_use]
-    pub fn button_expansion_spring(mut self, spring: Spring) -> Self {
+    pub fn button_expansion_spring(mut self, spring: SpatialModel) -> Self {
         self.button_expansion_spring = Some(spring);
         self
     }
 
     #[must_use]
-    pub fn button_expansion_spring_maybe(mut self, spring: Option<Spring>) -> Self {
+    pub fn button_expansion_spring_maybe(mut self, spring: Option<SpatialModel>) -> Self {
         self.button_expansion_spring = spring;
         self
     }

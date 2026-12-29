@@ -32,7 +32,7 @@ use iced::{
 use iced_widget::{core::Svg, space};
 
 use crate::{
-    animation::motion::{self, Spring, SpringValue},
+    animation::motion::{self, EffectsModel, SpatialModel, ValueSpring},
     widget::{self, hybrid_icon::Icon, ripple::Ripple},
 };
 
@@ -53,8 +53,8 @@ where
     content: Content<'a, Message>,
     label_font: Option<Font>,
     active: bool,
-    active_transition_spring: Option<Spring>,
-    color_spring: Option<Spring>,
+    active_transition_spring: Option<SpatialModel>,
+    color_spring: Option<EffectsModel>,
 
     // Cache
     label_paragraph: Option<Renderer::Paragraph>,
@@ -106,21 +106,31 @@ where
     pub fn motion_scheme_maybe(mut self, scheme: Option<motion::Scheme>) -> Self {
         if let Some(scheme) = scheme {
             self.color_spring = Some(scheme.fast_effects());
-            self.active_transition_spring = Some(scheme.default_effects());
+            self.active_transition_spring = Some(scheme.default_spatial());
         }
         self
     }
 
     #[must_use]
-    pub fn active_transition_spring_maybe(mut self, spring: Option<Spring>) -> Self {
+    pub fn active_transition_spring_maybe(mut self, spring: Option<SpatialModel>) -> Self {
         self.active_transition_spring = spring;
         self
     }
 
     #[must_use]
-    pub fn color_spring_maybe(mut self, spring: Option<Spring>) -> Self {
+    pub fn color_spring_maybe(mut self, spring: Option<EffectsModel>) -> Self {
         self.color_spring = spring;
         self
+    }
+
+    fn active_transition_model(&self) -> SpatialModel {
+        self.active_transition_spring
+            .unwrap_or_else(|| motion::Scheme::default().default_spatial())
+    }
+
+    fn color_model(&self) -> EffectsModel {
+        self.color_spring
+            .unwrap_or_else(|| motion::Scheme::default().fast_effects())
     }
 }
 
@@ -163,18 +173,8 @@ where
         let state = State {
             is_pressed: false,
             ripple: Ripple::new(),
-            active_transition_spring: SpringValue::new(
-                self.active as usize as f32,
-                self.active_transition_spring
-                    .unwrap_or(motion::Scheme::default().default_effects()),
-                now,
-            ),
-            color_spring: SpringValue::new(
-                colors,
-                self.color_spring
-                    .unwrap_or(motion::Scheme::default().fast_effects()),
-                now,
-            ),
+            active_transition_spring: ValueSpring::new(self.active as usize as f32, now),
+            color_spring: ValueSpring::new(colors, now),
         };
 
         iced::advanced::widget::tree::State::new(state)
@@ -470,17 +470,6 @@ where
             _ => {}
         }
 
-        if let Some(spring) = self.active_transition_spring
-            && state.active_transition_spring.spring.model != spring
-        {
-            state.active_transition_spring.spring.model = spring;
-        }
-        if let Some(spring) = self.color_spring
-            && state.color_spring.spring.model != spring
-        {
-            state.color_spring.spring.model = spring;
-        }
-
         let now = Instant::now();
         let content_color = match self.active {
             true => self.style.content_active,
@@ -497,8 +486,10 @@ where
         if !state.active_transition_spring.is_at_rest() || !state.color_spring.is_at_rest() {
             shell.request_redraw();
         }
-        state.active_transition_spring.step(now);
-        state.color_spring.step(now);
+        state
+            .active_transition_spring
+            .step(self.active_transition_model(), now);
+        state.color_spring.step(self.color_model(), now);
     }
 
     fn mouse_interaction(
