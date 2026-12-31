@@ -3,7 +3,7 @@ use iced::{
     widget::{center, column, row, text},
 };
 use iced_m3::{
-    animation::motion::{self, fast_spatial},
+    animation::motion,
     spacing::SPACE_150,
     theme::{ColorScheme, Theme},
     widget::{Action, card, shape},
@@ -246,7 +246,7 @@ impl Page {
                 iced_m3::widget::shapes::Style::new(theme)
             )
             .overshoot_margin(iced_m3::widget::shapes::OvershootMargin::Auto)
-            .transition_spring(fast_spatial(motion::Scheme::Expressive))
+            .transition_spring(motion::Scheme::Expressive.fast_spatial())
             .size(200.0),
             text(format!("Selected: {}", self.selected.as_str())).color(theme.on_surface()),
             row(shape_cards).spacing(SPACE_150).wrap(),

@@ -14,7 +14,7 @@ use iced::advanced::renderer::Quad;
 use iced::advanced::widget::Tree;
 
 use crate::animation::motion;
-use crate::animation::motion::Spring;
+use crate::animation::motion::{EffectsModel, SpatialModel};
 use crate::theme::ColorScheme;
 
 pub use item::Content as Item;
@@ -65,8 +65,8 @@ where
     mode: Mode,
     active_index: usize,
     motion_scheme: Option<motion::Scheme>,
-    effects_spring: Option<Spring>,
-    spatial_spring: Option<Spring>,
+    effects_spring: Option<EffectsModel>,
+    spatial_spring: Option<SpatialModel>,
 
     // Cache
     item_widgets: Vec<item::Item<'a, Message, Theme, Renderer>>,
@@ -132,20 +132,20 @@ where
     crate::macros::maybe_assign!(motion_scheme_maybe, motion_scheme, Option<motion::Scheme>);
 
     #[must_use]
-    pub fn effects_spring(mut self, spring: Spring) -> Self {
+    pub fn effects_spring(mut self, spring: EffectsModel) -> Self {
         self.effects_spring = Some(spring);
         self
     }
 
-    crate::macros::maybe_assign!(effects_spring_maybe, effects_spring, Option<Spring>);
+    crate::macros::maybe_assign!(effects_spring_maybe, effects_spring, Option<EffectsModel>);
 
     #[must_use]
-    pub fn spatial_spring(mut self, spring: Spring) -> Self {
+    pub fn spatial_spring(mut self, spring: SpatialModel) -> Self {
         self.spatial_spring = Some(spring);
         self
     }
 
-    crate::macros::maybe_assign!(spatial_spring_maybe, spatial_spring, Option<Spring>);
+    crate::macros::maybe_assign!(spatial_spring_maybe, spatial_spring, Option<SpatialModel>);
 
     fn get_items(&self, mode: item::Mode) -> Vec<item::Item<'a, Message, Theme, Renderer>> {
         self.items

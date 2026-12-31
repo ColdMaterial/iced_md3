@@ -12,7 +12,7 @@ pub use polymorpher;
 use polymorpher::{Morph, RoundedPolygon};
 
 use crate::{
-    animation::motion::{SimulatedSpring, Spring},
+    animation::motion::{SpatialModel, Spring},
     theme::ColorScheme,
 };
 
@@ -64,14 +64,14 @@ impl<'a> Style<'a> {
 
 #[derive(Debug, Clone, PartialEq)]
 struct MorphTransition {
-    spring: SimulatedSpring,
+    spring: Spring,
     morph: Morph,
 }
 
 impl MorphTransition {
-    fn new(spring: Spring, morph: Morph, now: Instant) -> Self {
+    fn new(morph: Morph, now: Instant) -> Self {
         Self {
-            spring: SimulatedSpring::new(spring, now),
+            spring: Spring::new(now),
             morph,
         }
     }
@@ -86,8 +86,8 @@ impl MorphTransition {
         self.spring.reset(now);
     }
 
-    pub fn step(&mut self, now: Instant) {
-        self.spring.step(now);
+    pub fn step(&mut self, spring: SpatialModel, now: Instant) {
+        self.spring.step(spring, now);
     }
 }
 
@@ -104,12 +104,12 @@ pub enum OvershootMargin {
 }
 
 impl OvershootMargin {
-    fn value(&self, spring: &Spring, size: f32) -> f32 {
+    fn value(&self, spring: &SpatialModel, size: f32) -> f32 {
         match self {
             OvershootMargin::None => 0.0,
             OvershootMargin::Fixed(value) => *value,
             // TODO: Maybe there's a better way of doing this?
-            // `Spring::overshoot_distance(...)` returns the maximum distance a vertex could
+            // `SpatialModel::overshoot_distance(...)` returns the maximum distance a vertex could
             // overshoot with if it was displaced from one edge of the canvas to the other. However,
             // this should never happen with correctly labeled shapes, so we divide the value by 4.
             OvershootMargin::Auto => spring.overshoot_distance(size) / 4.0,
@@ -126,7 +126,7 @@ where
     style: Style<'a>,
     size: f32,
     cache: Cache<Renderer>,
-    spring: Option<Spring>,
+    spring: Option<SpatialModel>,
     overshoot_margin: OvershootMargin,
 }
 
@@ -155,12 +155,12 @@ where
 
     /// Sets the transition spring used for shape morphing.
     #[must_use]
-    pub fn transition_spring(mut self, spring: Spring) -> Self {
+    pub fn transition_spring(mut self, spring: SpatialModel) -> Self {
         self.spring = Some(spring);
         self
     }
 
-    crate::macros::maybe_assign!(transition_spring_maybe, spring, Option<Spring>);
+    crate::macros::maybe_assign!(transition_spring_maybe, spring, Option<SpatialModel>);
 
     /// Sets the [overshoot margin](OvershootMargin) of the shape.
     #[must_use]
@@ -191,10 +191,9 @@ where
         _cursor: iced::advanced::mouse::Cursor,
     ) -> Option<canvas::Action<Message>> {
         match self.spring {
-            Some(spring) => {
+            Some(_) => {
                 if state.transition.is_none() {
                     state.transition = Some(MorphTransition::new(
-                        spring,
                         Morph::new(self.polygon.clone(), self.polygon.clone()),
                         Instant::now(),
                     ));
@@ -207,13 +206,9 @@ where
             }
         }
 
-        if let Some(transition) = &mut state.transition {
-            if let Some(spring) = self.spring
-                && transition.spring.model != spring
-            {
-                transition.spring.model = spring;
-            }
-
+        if let Some(transition) = &mut state.transition
+            && let Some(spring) = self.spring
+        {
             let now = Instant::now();
             if Some(&self.polygon) != state.prev_polygon.as_ref() {
                 transition.set_target(
@@ -225,7 +220,7 @@ where
             }
 
             let is_at_rest = transition.spring.is_at_rest();
-            transition.step(now);
+            transition.step(spring, now);
             self.cache.clear();
 
             if !is_at_rest {

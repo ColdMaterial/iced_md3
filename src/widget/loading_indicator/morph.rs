@@ -9,7 +9,7 @@ use iced_widget::{
     canvas::{self, Fill},
 };
 
-use crate::animation::motion::SimulatedSpring;
+use crate::animation::motion::Spring;
 use crate::widget::shapes::cubics_to_iced_path;
 
 use super::Style;
@@ -23,7 +23,7 @@ mod constants {
         shapes::{cookie4, cookie9, oval, pentagon, pill, soft_burst, sunny},
     };
 
-    use crate::animation::motion::Spring;
+    use crate::animation::motion::SpatialModel;
 
     pub const LINEAR_ROTATION_CYCLE: Duration = Duration::from_secs(5);
     pub const MORPH_CYCLE: Duration = Duration::from_millis(650);
@@ -31,7 +31,7 @@ mod constants {
     // 200, visibilityThreshold = 0.1)`, hardcoded and independent from the
     // motion scheme. The threshold just ends the spring early; the morph
     // cycle clock plays the same role here.
-    pub const MORPH_SPRING: Spring = Spring::new(0.6, 200.0);
+    pub const MORPH_SPRING: SpatialModel = SpatialModel::new(0.6, 200.0);
     pub static CYCLE_POLYGONS: LazyLock<[RoundedPolygon; 7]> = LazyLock::new(|| {
         [
             soft_burst(),
@@ -90,14 +90,14 @@ impl LoadingIndicator {
 pub struct State {
     start: Instant,
     last_cycle: Duration,
-    spring: SimulatedSpring,
+    spring: Spring,
 }
 
 impl State {
     pub fn new(now: Instant) -> Self {
         Self {
             start: now,
-            spring: SimulatedSpring::new(constants::MORPH_SPRING, now),
+            spring: Spring::new(now),
             last_cycle: Duration::default(),
         }
     }
@@ -188,7 +188,7 @@ where
         _cursor: iced::advanced::mouse::Cursor,
     ) -> Option<canvas::Action<Message>> {
         let now = Instant::now();
-        state.spring.step(now);
+        state.spring.step(constants::MORPH_SPRING, now);
 
         let elapsed = Instant::now().duration_since(state.start);
         if elapsed - state.last_cycle > constants::MORPH_CYCLE {

@@ -19,16 +19,12 @@ use iced::{
 use crate::{
     animation::{
         Interpolable,
-        motion::{self, Spring, SpringValue},
+        motion::{self, EffectsModel, SpatialModel, ValueSpring},
     },
     style::{StateLayer, crossfade_color},
     theme::ColorScheme,
     widget::{
-        internal::{
-            geometry::centered_square,
-            interaction,
-            motion::{sync_spring_model, sync_style_spring},
-        },
+        internal::{geometry::centered_square, interaction, motion::sync_style_spring},
         ripple::Ripple,
     },
 };
@@ -145,8 +141,8 @@ where
     style: Style,
     selected: bool,
     on_select: Option<Message>,
-    effects_spring: Option<Spring>,
-    spatial_spring: Option<Spring>,
+    effects_spring: Option<EffectsModel>,
+    spatial_spring: Option<SpatialModel>,
     style_checked: bool,
 }
 
@@ -180,29 +176,37 @@ where
     crate::macros::maybe_assign!(on_select_maybe, on_select, Option<Message>);
 
     pub fn motion_scheme(mut self, scheme: motion::Scheme) -> Self {
-        self.effects_spring = Some(motion::default_effects(scheme));
-        self.spatial_spring = Some(motion::default_spatial(scheme));
+        self.effects_spring = Some(scheme.default_effects());
+        self.spatial_spring = Some(scheme.default_spatial());
         self
     }
 
-    pub fn effects_spring(mut self, spring: Spring) -> Self {
+    pub fn effects_spring(mut self, spring: EffectsModel) -> Self {
         self.effects_spring = Some(spring);
         self
     }
 
-    pub fn spatial_spring(mut self, spring: Spring) -> Self {
+    pub fn spatial_spring(mut self, spring: SpatialModel) -> Self {
         self.spatial_spring = Some(spring);
         self
+    }
+
+    fn effects_model(&self) -> EffectsModel {
+        self.effects_spring
+            .unwrap_or_else(|| DEFAULT_MOTION_SCHEME.default_effects())
+    }
+
+    fn spatial_model(&self) -> SpatialModel {
+        self.spatial_spring
+            .unwrap_or_else(|| DEFAULT_MOTION_SCHEME.default_spatial())
     }
 }
 
 struct State {
     ripple: Ripple,
     is_pressed: bool,
-    fill: SpringValue<f32>,
-    style_spring: SpringValue<StateStyle>,
-    last_effects_spring: Spring,
-    last_spatial_spring: Spring,
+    fill: ValueSpring<f32>,
+    style_spring: ValueSpring<StateStyle>,
     last_style: Style,
 }
 
@@ -219,20 +223,11 @@ where
         let enabled = self.on_select.is_some();
         let target_style = *self.style.state(self.selected, enabled);
         let now = Instant::now();
-        let effects_spring = self
-            .effects_spring
-            .unwrap_or_else(|| motion::default_effects(DEFAULT_MOTION_SCHEME));
-        let spatial_spring = self
-            .spatial_spring
-            .unwrap_or_else(|| motion::default_spatial(DEFAULT_MOTION_SCHEME));
-
         let state = State {
             ripple: Ripple::new(),
             is_pressed: false,
-            fill: SpringValue::new(f32::from(self.selected), spatial_spring, now),
-            style_spring: SpringValue::new(target_style, effects_spring, now),
-            last_effects_spring: effects_spring,
-            last_spatial_spring: spatial_spring,
+            fill: ValueSpring::new(f32::from(self.selected), now),
+            style_spring: ValueSpring::new(target_style, now),
             last_style: self.style,
         };
 
@@ -355,17 +350,6 @@ where
             .ripple
             .handle_in(event, bounds, layer_bounds, cursor, enabled, shell);
 
-        sync_spring_model(
-            &mut state.last_effects_spring,
-            self.effects_spring,
-            &mut [&mut state.style_spring.spring],
-        );
-        sync_spring_model(
-            &mut state.last_spatial_spring,
-            self.spatial_spring,
-            &mut [&mut state.fill.spring],
-        );
-
         let target_style = *self.style.state(self.selected, enabled);
 
         if sync_style_spring(
@@ -385,8 +369,8 @@ where
             shell.request_redraw();
         }
 
-        state.fill.step(now);
-        state.style_spring.step(now);
+        state.fill.step(self.spatial_model(), now);
+        state.style_spring.step(self.effects_model(), now);
 
         interaction::toggle_press(
             event,

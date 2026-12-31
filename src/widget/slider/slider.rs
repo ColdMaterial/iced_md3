@@ -15,7 +15,7 @@ use iced::{
 
 use super::*;
 use crate::{
-    animation::motion::{self, Spring, SpringValue, fast_effects, fast_spatial},
+    animation::motion::{self, EffectsModel, SpatialModel, ValueSpring},
     widget::{internal::geometry::expanded_bounds, ripple::Ripple},
 };
 
@@ -43,12 +43,12 @@ struct State<P: text::Paragraph> {
     common: CommonState,
 
     ripples: [Ripple; 2],
-    lower_width_spring: SpringValue<f32>,
-    upper_width_spring: SpringValue<f32>,
-    lower_position_spring: SpringValue<f32>,
-    upper_position_spring: SpringValue<f32>,
+    lower_width_spring: ValueSpring<f32>,
+    upper_width_spring: ValueSpring<f32>,
+    lower_position_spring: ValueSpring<f32>,
+    upper_position_spring: ValueSpring<f32>,
 
-    label_scale_springs: [SpringValue<f32>; 2],
+    label_scale_springs: [ValueSpring<f32>; 2],
     label_paragraphs: [paragraph::Plain<P>; 2],
     badge_primary: Option<usize>,
 }
@@ -61,7 +61,7 @@ impl<P: text::Paragraph> State<P> {
         }
     }
 
-    fn position_spring_mut(&mut self, thumb: Thumb) -> &mut SpringValue<f32> {
+    fn position_spring_mut(&mut self, thumb: Thumb) -> &mut ValueSpring<f32> {
         match thumb {
             Thumb::Lower => &mut self.lower_position_spring,
             Thumb::Upper => &mut self.upper_position_spring,
@@ -86,7 +86,13 @@ impl<P: text::Paragraph> State<P> {
     }
 
     // Chase cursor during continuous drag, then step all springs.
-    fn step(&mut self, now: Instant, continuous_drag: bool) {
+    fn step(
+        &mut self,
+        now: Instant,
+        continuous_drag: bool,
+        effects_model: EffectsModel,
+        spatial_model: SpatialModel,
+    ) {
         if continuous_drag && let Some((thumb, Some(target))) = self.drag {
             let spring = match thumb {
                 Thumb::Lower => &mut self.lower_position_spring,
@@ -98,13 +104,13 @@ impl<P: text::Paragraph> State<P> {
             spring.reset(self.drag_display, now);
         }
 
-        self.common.step(now);
-        self.lower_width_spring.step(now);
-        self.upper_width_spring.step(now);
-        step_handle_spring(&mut self.lower_position_spring, now);
-        step_handle_spring(&mut self.upper_position_spring, now);
-        self.label_scale_springs[0].step(now);
-        self.label_scale_springs[1].step(now);
+        self.common.step(effects_model, now);
+        self.lower_width_spring.step(spatial_model, now);
+        self.upper_width_spring.step(spatial_model, now);
+        step_handle_spring(&mut self.lower_position_spring, spatial_model, now);
+        step_handle_spring(&mut self.upper_position_spring, spatial_model, now);
+        self.label_scale_springs[0].step(effects_model, now);
+        self.label_scale_springs[1].step(effects_model, now);
     }
 
     fn swap_thumb_state(&mut self) {
@@ -161,8 +167,8 @@ pub struct RangeSlider<'a, T, Message> {
     continuous_tick_count: Option<u32>,
     value_indicator: ValueIndicator<'a, T>,
     decimal_places: usize,
-    effects_spring: Option<Spring>,
-    spatial_spring: Option<Spring>,
+    effects_spring: Option<EffectsModel>,
+    spatial_spring: Option<SpatialModel>,
 }
 
 impl<'a, T, Message> RangeSlider<'a, T, Message>
@@ -335,19 +341,19 @@ where
 
     #[must_use]
     pub fn motion_scheme(mut self, scheme: motion::Scheme) -> Self {
-        self.effects_spring = Some(fast_effects(scheme));
-        self.spatial_spring = Some(fast_spatial(scheme));
+        self.effects_spring = Some(scheme.fast_effects());
+        self.spatial_spring = Some(scheme.fast_spatial());
         self
     }
 
     #[must_use]
-    pub fn effects_spring(mut self, spring: Spring) -> Self {
+    pub fn effects_spring(mut self, spring: EffectsModel) -> Self {
         self.effects_spring = Some(spring);
         self
     }
 
     #[must_use]
-    pub fn spatial_spring(mut self, spring: Spring) -> Self {
+    pub fn spatial_spring(mut self, spring: SpatialModel) -> Self {
         self.spatial_spring = Some(spring);
         self
     }
@@ -479,30 +485,17 @@ where
 
     fn state(&self) -> iced::advanced::widget::tree::State {
         let now = Instant::now();
-        let (effects_spring, spatial_spring) =
-            configured_springs(self.effects_spring, self.spatial_spring);
         let state: State<Renderer::Paragraph> = State {
             drag: None,
             drag_display: value_factor(self.upper, &self.range),
             active: Thumb::Upper,
-            common: CommonState::new(now, effects_spring, spatial_spring, self.style),
+            common: CommonState::new(now, self.style),
             ripples: [Ripple::new(), Ripple::new()],
-            lower_width_spring: SpringValue::new(HANDLE_WIDTH_IDLE, spatial_spring, now),
-            upper_width_spring: SpringValue::new(HANDLE_WIDTH_IDLE, spatial_spring, now),
-            lower_position_spring: SpringValue::new(
-                value_factor(self.lower, &self.range),
-                spatial_spring,
-                now,
-            ),
-            upper_position_spring: SpringValue::new(
-                value_factor(self.upper, &self.range),
-                spatial_spring,
-                now,
-            ),
-            label_scale_springs: [
-                SpringValue::new(0.0, effects_spring, now),
-                SpringValue::new(0.0, effects_spring, now),
-            ],
+            lower_width_spring: ValueSpring::new(HANDLE_WIDTH_IDLE, now),
+            upper_width_spring: ValueSpring::new(HANDLE_WIDTH_IDLE, now),
+            lower_position_spring: ValueSpring::new(value_factor(self.lower, &self.range), now),
+            upper_position_spring: ValueSpring::new(value_factor(self.upper, &self.range), now),
+            label_scale_springs: [ValueSpring::new(0.0, now), ValueSpring::new(0.0, now)],
             label_paragraphs: [paragraph::Plain::default(), paragraph::Plain::default()],
             badge_primary: None,
         };
@@ -647,27 +640,8 @@ where
             );
         }
 
-        let [lower_label, upper_label] = &mut state.label_scale_springs;
-        sync_spring_model(
-            &mut state.common.last_effects_spring,
-            self.effects_spring,
-            &mut [
-                &mut lower_label.spring,
-                &mut upper_label.spring,
-                &mut state.common.focus_ring_spring.spring,
-                &mut state.common.style_spring.spring,
-            ],
-        );
-        sync_spring_model(
-            &mut state.common.last_spatial_spring,
-            self.spatial_spring,
-            &mut [
-                &mut state.lower_width_spring.spring,
-                &mut state.upper_width_spring.spring,
-                &mut state.lower_position_spring.spring,
-                &mut state.upper_position_spring.spring,
-            ],
-        );
+        let (effects_model, spatial_model) =
+            configured_springs(self.effects_spring, self.spatial_spring);
 
         let axis = self.axis;
         let range = self.range.clone();
@@ -759,7 +733,7 @@ where
             shell.request_redraw();
         }
 
-        state.step(now, continuous_drag);
+        state.step(now, continuous_drag, effects_model, spatial_model);
 
         let locate = move |position: Point| -> Option<T> {
             value_at(axis, bounds, position, &range, range_step)

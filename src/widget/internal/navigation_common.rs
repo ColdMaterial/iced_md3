@@ -16,7 +16,7 @@ use iced_widget::{core::Svg, space};
 use crate::{
     animation::{
         Interpolable,
-        motion::{self, Spring, SpringValue, default_effects, fast_effects},
+        motion::{self, EffectsModel, SpatialModel, ValueSpring},
     },
     style::StateLayer,
     theme::ColorScheme,
@@ -101,33 +101,19 @@ pub fn colors_for(active: bool, style: &NavigationItemStyle) -> Colors {
 pub struct State {
     pub is_pressed: bool,
     pub ripple: Ripple,
-    pub active_transition_spring: SpringValue<f32>,
-    pub color_spring: SpringValue<Colors>,
+    pub active_transition_spring: ValueSpring<f32>,
+    pub color_spring: ValueSpring<Colors>,
 }
 
 impl State {
     #[must_use]
-    pub fn new(
-        active: bool,
-        colors: Colors,
-        active_spring: Option<Spring>,
-        color_spring: Option<Spring>,
-        now: Instant,
-    ) -> Self {
+    pub fn new(active: bool, colors: Colors, now: Instant) -> Self {
         let progress = active as usize as f32;
         let mut state = Self {
             is_pressed: false,
             ripple: Ripple::new(),
-            active_transition_spring: SpringValue::new(
-                progress,
-                active_spring.unwrap_or_else(|| default_effects(motion::Scheme::default())),
-                now,
-            ),
-            color_spring: SpringValue::new(
-                colors,
-                color_spring.unwrap_or_else(|| fast_effects(motion::Scheme::default())),
-                now,
-            ),
+            active_transition_spring: ValueSpring::new(progress, now),
+            color_spring: ValueSpring::new(colors, now),
         };
         state.active_transition_spring.reset(progress, now);
         state.color_spring.reset(colors, now);
@@ -334,14 +320,12 @@ pub fn update_springs<Message>(
     state: &mut State,
     active: bool,
     style: &NavigationItemStyle,
-    active_spring: Option<Spring>,
-    color_spring: Option<Spring>,
+    active_spring: Option<SpatialModel>,
+    color_spring: Option<EffectsModel>,
     shell: &mut Shell<'_, Message>,
 ) {
-    state
-        .active_transition_spring
-        .set_model_if_some(active_spring);
-    state.color_spring.set_model_if_some(color_spring);
+    let active_model = active_spring.unwrap_or_else(|| motion::Scheme::default().default_spatial());
+    let color_model = color_spring.unwrap_or_else(|| motion::Scheme::default().fast_effects());
 
     let now = match event {
         Event::Window(iced::window::Event::RedrawRequested(at)) => *at,
@@ -358,22 +342,11 @@ pub fn update_springs<Message>(
     if !state.active_transition_spring.is_at_rest() || !state.color_spring.is_at_rest() {
         shell.request_redraw();
     }
-    state.active_transition_spring.step(now);
-    state.color_spring.step(now);
+    state.active_transition_spring.step(active_model, now);
+    state.color_spring.step(color_model, now);
 }
 
-pub fn sync_springs(
-    state: &mut State,
-    active: bool,
-    style: &NavigationItemStyle,
-    active_spring: Option<Spring>,
-    color_spring: Option<Spring>,
-) {
-    state
-        .active_transition_spring
-        .set_model_if_some(active_spring);
-    state.color_spring.set_model_if_some(color_spring);
-
+pub fn sync_springs(state: &mut State, active: bool, style: &NavigationItemStyle) {
     let now = Instant::now();
     state
         .color_spring

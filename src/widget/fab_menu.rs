@@ -19,7 +19,7 @@ use iced::{
 use crate::{
     animation::{
         Interpolable,
-        motion::{self, Spring, SpringValue, fast_effects, fast_spatial},
+        motion::{self, EffectsModel, SpatialModel, ValueSpring},
     },
     style::StateLayer,
     theme::{Accent, ColorScheme},
@@ -104,8 +104,8 @@ where
 {
     style: Style,
     size: Option<fab::Size>,
-    spatial_spring: Option<Spring>,
-    effects_spring: Option<Spring>,
+    spatial_spring: Option<SpatialModel>,
+    effects_spring: Option<EffectsModel>,
     items: Vec<Element<'a, Message, Theme, Renderer>>,
 
     // Cache
@@ -182,35 +182,45 @@ where
 
     #[must_use]
     pub fn motion_scheme(mut self, scheme: motion::Scheme) -> Self {
-        self.effects_spring = Some(fast_effects(scheme));
-        self.spatial_spring = Some(fast_spatial(scheme));
+        self.effects_spring = Some(scheme.fast_effects());
+        self.spatial_spring = Some(scheme.fast_spatial());
         self
     }
 
     #[must_use]
-    pub fn spatial_spring(mut self, spring: Spring) -> Self {
+    pub fn spatial_spring(mut self, spring: SpatialModel) -> Self {
         self.spatial_spring = Some(spring);
         self
     }
 
-    crate::macros::maybe_assign!(spatial_spring_maybe, spatial_spring, Option<Spring>);
+    crate::macros::maybe_assign!(spatial_spring_maybe, spatial_spring, Option<SpatialModel>);
 
     #[must_use]
-    pub fn effects_spring(mut self, spring: Spring) -> Self {
+    pub fn effects_spring(mut self, spring: EffectsModel) -> Self {
         self.effects_spring = Some(spring);
         self
     }
 
-    crate::macros::maybe_assign!(effects_spring_maybe, effects_spring, Option<Spring>);
+    crate::macros::maybe_assign!(effects_spring_maybe, effects_spring, Option<EffectsModel>);
+
+    fn spatial_model(&self) -> SpatialModel {
+        self.spatial_spring
+            .unwrap_or_else(|| motion::Scheme::default().fast_spatial())
+    }
+
+    fn effects_model(&self) -> EffectsModel {
+        self.effects_spring
+            .unwrap_or_else(|| motion::Scheme::default().fast_effects())
+    }
 }
 
 struct State {
     is_expanded: bool,
     is_pressed: bool,
-    style_spring: SpringValue<StateStyle>,
-    icon_rotation_spring: SpringValue<Radians>,
-    corner_radius_spring: SpringValue<Radius>,
-    expansion_spring: SpringValue<f32>,
+    style_spring: ValueSpring<StateStyle>,
+    icon_rotation_spring: ValueSpring<Radians>,
+    corner_radius_spring: ValueSpring<Radius>,
+    expansion_spring: ValueSpring<f32>,
     presented_progress: f32,
     items_ready: bool,
     ripple: Ripple,
@@ -246,23 +256,13 @@ where
 
     fn state(&self) -> tree::State {
         let now = Instant::now();
-        let spatial_spring = self
-            .spatial_spring
-            .unwrap_or(fast_spatial(motion::Scheme::default()));
-        let effects_spring = self
-            .effects_spring
-            .unwrap_or(fast_effects(motion::Scheme::default()));
         let state = State {
             is_expanded: false,
             is_pressed: false,
-            style_spring: SpringValue::new(self.style.collapsed, effects_spring, now),
-            icon_rotation_spring: SpringValue::new(Radians(0.0), spatial_spring, now),
-            corner_radius_spring: SpringValue::new(
-                self.size.unwrap_or_default().rounding(),
-                spatial_spring,
-                now,
-            ),
-            expansion_spring: SpringValue::new(0.0, spatial_spring, now),
+            style_spring: ValueSpring::new(self.style.collapsed, now),
+            icon_rotation_spring: ValueSpring::new(Radians(0.0), now),
+            corner_radius_spring: ValueSpring::new(self.size.unwrap_or_default().rounding(), now),
+            expansion_spring: ValueSpring::new(0.0, now),
             presented_progress: 0.0,
             items_ready: false,
             ripple: Ripple::new(),
@@ -375,17 +375,6 @@ where
             PressUpdate::ReleasedOutside | PressUpdate::Lost | PressUpdate::Ignored => {}
         }
 
-        state
-            .icon_rotation_spring
-            .set_model_if_some(self.spatial_spring);
-        state
-            .corner_radius_spring
-            .set_model_if_some(self.spatial_spring);
-        state
-            .expansion_spring
-            .set_model_if_some(self.spatial_spring);
-        state.style_spring.set_model_if_some(self.effects_spring);
-
         let now = Instant::now();
         let (style, corner_radius, icon_rotation) = match state.is_expanded {
             true => {
@@ -422,10 +411,10 @@ where
             shell.request_redraw();
         }
 
-        state.style_spring.step(now);
-        state.corner_radius_spring.step(now);
-        state.icon_rotation_spring.step(now);
-        state.expansion_spring.step(now);
+        state.style_spring.step(self.effects_model(), now);
+        state.corner_radius_spring.step(self.spatial_model(), now);
+        state.icon_rotation_spring.step(self.spatial_model(), now);
+        state.expansion_spring.step(self.spatial_model(), now);
         state.presented_progress = match state.is_expanded {
             true => state.expansion_spring.value().max(0.0),
             false => state.expansion_spring.value().min(state.presented_progress),

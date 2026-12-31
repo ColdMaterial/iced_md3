@@ -20,13 +20,13 @@ use iced_widget::core::{
 use crate::{
     animation::{
         Interpolable,
-        motion::{self, Spring, SpringValue, fast_effects, fast_spatial},
+        motion::{self, EffectsModel, SpatialModel, ValueSpring},
     },
     style::StateLayer,
     theme::ColorScheme,
     widget::{
         hybrid_icon::Icon,
-        internal::{geometry::expanded_bounds, motion::sync_spring_model},
+        internal::geometry::expanded_bounds,
         ripple::{Ripple, visible_clip},
     },
 };
@@ -324,7 +324,7 @@ impl Interpolable for Style {
 /// Animates the style spring, or jumps straight to the new style when it
 /// changed (e.g. on a theme switch).
 fn transition_style(
-    spring: &mut SpringValue<Style>,
+    spring: &mut ValueSpring<Style>,
     last: &mut Style,
     target: Style,
     now: Instant,
@@ -339,7 +339,7 @@ fn transition_style(
 
 /// Animates a handle spring to `target` and requests the next frame.
 fn animate_handle_spring<Message>(
-    spring: &mut SpringValue<f32>,
+    spring: &mut ValueSpring<f32>,
     target: f32,
     now: Instant,
     shell: &mut iced::advanced::Shell<'_, Message>,
@@ -348,14 +348,14 @@ fn animate_handle_spring<Message>(
     shell.request_redraw();
 }
 
-fn set_handle_target(spring: &mut SpringValue<f32>, target: f32, now: Instant) {
+fn set_handle_target(spring: &mut ValueSpring<f32>, target: f32, now: Instant) {
     spring.set_target(target.clamp(0.0, 1.0), now);
 }
 
 /// Settles a handle spring onto `target` after a drag release, nudging it with
 /// a small impulse so a fast flick ends with a slight wobble. Only the drawn
 /// position moves: the value is already final at this point.
-fn settle_handle_spring(spring: &mut SpringValue<f32>, target: f32, now: Instant) {
+fn settle_handle_spring(spring: &mut ValueSpring<f32>, target: f32, now: Instant) {
     let target = target.clamp(0.0, 1.0);
     if spring.to != target {
         spring.set_target(target, now);
@@ -367,8 +367,8 @@ fn settle_handle_spring(spring: &mut SpringValue<f32>, target: f32, now: Instant
 
 /// Steps a handle spring, stopping it dead at the track edges so it never
 /// overshoots the end of the track and springs back.
-fn step_handle_spring(spring: &mut SpringValue<f32>, now: Instant) {
-    spring.step(now);
+fn step_handle_spring(spring: &mut ValueSpring<f32>, model: SpatialModel, now: Instant) {
+    spring.step(model, now);
 
     let value = spring.value();
     if value <= 0.0 {
@@ -382,10 +382,13 @@ fn label_follows_handle(handle_at_rest: bool, label_requested: bool) -> bool {
     !handle_at_rest && label_requested
 }
 
-fn configured_springs(effects: Option<Spring>, spatial: Option<Spring>) -> (Spring, Spring) {
+fn configured_springs(
+    effects: Option<EffectsModel>,
+    spatial: Option<SpatialModel>,
+) -> (EffectsModel, SpatialModel) {
     (
-        effects.unwrap_or_else(|| fast_effects(motion::Scheme::default())),
-        spatial.unwrap_or_else(|| fast_spatial(motion::Scheme::default())),
+        effects.unwrap_or_else(|| motion::Scheme::default().fast_effects()),
+        spatial.unwrap_or_else(|| motion::Scheme::default().fast_spatial()),
     )
 }
 
@@ -395,25 +398,21 @@ struct CommonState {
     keyboard_focus: bool,
     keyboard_badge_started_at: Option<Instant>,
 
-    focus_ring_spring: SpringValue<f32>,
-    style_spring: SpringValue<Style>,
+    focus_ring_spring: ValueSpring<f32>,
+    style_spring: ValueSpring<Style>,
 
-    last_effects_spring: Spring,
-    last_spatial_spring: Spring,
     last_style: Style,
 }
 
 impl CommonState {
-    fn new(now: Instant, effects_spring: Spring, spatial_spring: Spring, style: Style) -> Self {
+    fn new(now: Instant, style: Style) -> Self {
         Self {
             keyboard_modifiers: keyboard::Modifiers::default(),
             is_focused: false,
             keyboard_focus: false,
             keyboard_badge_started_at: None,
-            focus_ring_spring: SpringValue::new(0.0, effects_spring, now),
-            style_spring: SpringValue::new(style, effects_spring, now),
-            last_effects_spring: effects_spring,
-            last_spatial_spring: spatial_spring,
+            focus_ring_spring: ValueSpring::new(0.0, now),
+            style_spring: ValueSpring::new(style, now),
             last_style: style,
         }
     }
@@ -422,9 +421,9 @@ impl CommonState {
         !self.focus_ring_spring.is_at_rest() || !self.style_spring.is_at_rest()
     }
 
-    fn step(&mut self, now: Instant) {
-        self.focus_ring_spring.step(now);
-        self.style_spring.step(now);
+    fn step(&mut self, effects_model: EffectsModel, now: Instant) {
+        self.focus_ring_spring.step(effects_model, now);
+        self.style_spring.step(effects_model, now);
     }
 
     fn set_focused(&mut self, focused: bool) {
@@ -447,10 +446,10 @@ struct State<P: text::Paragraph> {
     common: CommonState,
 
     ripple: Ripple,
-    handle_width_spring: SpringValue<f32>,
-    handle_position_spring: SpringValue<f32>,
+    handle_width_spring: ValueSpring<f32>,
+    handle_position_spring: ValueSpring<f32>,
 
-    label_scale_spring: SpringValue<f32>,
+    label_scale_spring: ValueSpring<f32>,
     label_paragraph: paragraph::Plain<P>,
     label_content: String,
 }
@@ -464,7 +463,13 @@ impl<P: text::Paragraph> State<P> {
     }
 
     // Chase the cursor during continuous drag, then step all springs.
-    fn step(&mut self, now: Instant, continuous_drag: bool) {
+    fn step(
+        &mut self,
+        now: Instant,
+        continuous_drag: bool,
+        effects_model: EffectsModel,
+        spatial_model: SpatialModel,
+    ) {
         if continuous_drag && let Some(target) = self.drag_factor {
             let delta = now
                 .duration_since(self.handle_position_spring.spring.time)
@@ -474,10 +479,10 @@ impl<P: text::Paragraph> State<P> {
             self.handle_position_spring.reset(self.drag_display, now);
         }
 
-        self.common.step(now);
-        self.handle_width_spring.step(now);
-        step_handle_spring(&mut self.handle_position_spring, now);
-        self.label_scale_spring.step(now);
+        self.common.step(effects_model, now);
+        self.handle_width_spring.step(spatial_model, now);
+        step_handle_spring(&mut self.handle_position_spring, spatial_model, now);
+        self.label_scale_spring.step(effects_model, now);
     }
 }
 
@@ -517,8 +522,8 @@ pub struct Slider<'a, T, Message> {
     decimal_places: usize,
     inset_icon_start: Option<InsetIcon<'a>>,
     inset_icon_end: Option<InsetIcon<'a>>,
-    effects_spring: Option<Spring>,
-    spatial_spring: Option<Spring>,
+    effects_spring: Option<EffectsModel>,
+    spatial_spring: Option<SpatialModel>,
 }
 
 impl<'a, T, Message> Slider<'a, T, Message>
@@ -688,19 +693,19 @@ where
 
     #[must_use]
     pub fn motion_scheme(mut self, scheme: motion::Scheme) -> Self {
-        self.effects_spring = Some(fast_effects(scheme));
-        self.spatial_spring = Some(fast_spatial(scheme));
+        self.effects_spring = Some(scheme.fast_effects());
+        self.spatial_spring = Some(scheme.fast_spatial());
         self
     }
 
     #[must_use]
-    pub fn effects_spring(mut self, spring: Spring) -> Self {
+    pub fn effects_spring(mut self, spring: EffectsModel) -> Self {
         self.effects_spring = Some(spring);
         self
     }
 
     #[must_use]
-    pub fn spatial_spring(mut self, spring: Spring) -> Self {
+    pub fn spatial_spring(mut self, spring: SpatialModel) -> Self {
         self.spatial_spring = Some(spring);
         self
     }
@@ -734,8 +739,6 @@ where
 
     fn state(&self) -> iced::advanced::widget::tree::State {
         let now = Instant::now();
-        let (effects_spring, spatial_spring) =
-            configured_springs(self.effects_spring, self.spatial_spring);
         let factor = value_factor(self.value, &self.range);
         let label_content = self.format_value().unwrap_or_default();
 
@@ -743,11 +746,11 @@ where
             is_dragging: false,
             drag_factor: None,
             drag_display: factor,
-            common: CommonState::new(now, effects_spring, spatial_spring, self.style),
+            common: CommonState::new(now, self.style),
             ripple: Ripple::new(),
-            handle_width_spring: SpringValue::new(HANDLE_WIDTH_IDLE, spatial_spring, now),
-            handle_position_spring: SpringValue::new(factor, spatial_spring, now),
-            label_scale_spring: SpringValue::new(0.0, effects_spring, now),
+            handle_width_spring: ValueSpring::new(HANDLE_WIDTH_IDLE, now),
+            handle_position_spring: ValueSpring::new(factor, now),
+            label_scale_spring: ValueSpring::new(0.0, now),
             label_paragraph: paragraph::Plain::default(),
             label_content,
         };
@@ -838,23 +841,8 @@ where
             .ripple
             .handle_in(event, interaction_bounds, circle, cursor, enabled, shell);
 
-        sync_spring_model(
-            &mut state.common.last_effects_spring,
-            self.effects_spring,
-            &mut [
-                &mut state.label_scale_spring.spring,
-                &mut state.common.focus_ring_spring.spring,
-                &mut state.common.style_spring.spring,
-            ],
-        );
-        sync_spring_model(
-            &mut state.common.last_spatial_spring,
-            self.spatial_spring,
-            &mut [
-                &mut state.handle_width_spring.spring,
-                &mut state.handle_position_spring.spring,
-            ],
-        );
+        let (effects_model, spatial_model) =
+            configured_springs(self.effects_spring, self.spatial_spring);
 
         let resolved_style = if enabled {
             self.style
@@ -915,7 +903,7 @@ where
             shell.request_redraw();
         }
 
-        state.step(now, continuous_drag);
+        state.step(now, continuous_drag, effects_model, spatial_model);
 
         let axis = self.axis;
         let range = self.range.clone();
@@ -2490,7 +2478,7 @@ mod tests {
     #[test]
     fn settle_handle_spring_only_nudges_when_the_handle_moves() {
         let now = Instant::now();
-        let mut spring = SpringValue::new(0.0, fast_spatial(motion::Scheme::default()), now);
+        let mut spring = ValueSpring::new(0.0, now);
 
         // Already at the target: nothing should animate, and no impulse should
         // be injected (the value is final, only the drawn position may move).
@@ -2503,30 +2491,30 @@ mod tests {
         assert_eq!(spring.spring.velocity, DRAG_RELEASE_IMPULSE);
         assert!(!spring.is_at_rest());
 
-        // Endpoints animate like any other value, but without carrying spring
-        // velocity (the edge clamp zeroes it in `step_handle_spring`).
+        // Endpoints animate like any other value, but get no kick of their own;
+        // retargeting still rescales the velocity already carried.
         settle_handle_spring(&mut spring, 1.0, now);
         assert_eq!(spring.to, 1.0);
-        assert_eq!(spring.spring.velocity, 0.0);
+        assert_eq!(spring.spring.velocity, DRAG_RELEASE_IMPULSE * 0.5);
         assert!(!spring.is_at_rest());
     }
 
     #[test]
     fn stepping_stops_the_handle_at_the_track_edges() {
         let now = Instant::now();
-        let spring_model = fast_spatial(motion::Scheme::default());
+        let spring_model = motion::Scheme::default().fast_spatial();
 
-        let mut spring = SpringValue::new(0.9, spring_model, now);
+        let mut spring = ValueSpring::new(0.9, now);
         spring.set_target(1.0, now);
         spring.spring.position = 1.2;
-        step_handle_spring(&mut spring, now);
+        step_handle_spring(&mut spring, spring_model, now);
         assert_eq!(spring.value(), 1.0);
         assert!(spring.is_at_rest());
 
-        let mut spring = SpringValue::new(0.1, spring_model, now);
+        let mut spring = ValueSpring::new(0.1, now);
         spring.set_target(0.0, now);
         spring.spring.position = 3.0;
-        step_handle_spring(&mut spring, now);
+        step_handle_spring(&mut spring, spring_model, now);
         assert_eq!(spring.value(), 0.0);
         assert!(spring.is_at_rest());
     }

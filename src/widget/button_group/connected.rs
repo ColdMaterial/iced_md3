@@ -3,7 +3,7 @@
 use iced::{Element, Font, Length, Padding, Pixels, border::Radius, padding};
 
 use crate::{
-    animation::motion::{self, Spring},
+    animation::motion::{self, EffectsModel, SpatialModel},
     widget::{
         button::{self, Content, CornerRadius, CornerStyle, Style},
         button_group::standard::{self, GroupItem},
@@ -122,9 +122,9 @@ where
     size: Size,
     label_font: Option<Font>,
     motion_scheme: Option<motion::Scheme>,
-    style_spring: Option<Spring>,
-    corner_radius_spring: Option<Spring>,
-    button_expansion_spring: Option<Spring>,
+    style_spring: Option<EffectsModel>,
+    corner_radius_spring: Option<SpatialModel>,
+    button_expansion_spring: Option<SpatialModel>,
     expansion_ratio: f32,
 }
 
@@ -184,15 +184,15 @@ where
     crate::macros::maybe_assign!(motion_scheme_maybe, motion_scheme, Option<motion::Scheme>);
 
     #[must_use]
-    pub fn style_spring(mut self, spring: Spring) -> Self {
+    pub fn style_spring(mut self, spring: EffectsModel) -> Self {
         self.style_spring = Some(spring);
         self
     }
 
-    crate::macros::maybe_assign!(style_spring_maybe, style_spring, Option<Spring>);
+    crate::macros::maybe_assign!(style_spring_maybe, style_spring, Option<EffectsModel>);
 
     #[must_use]
-    pub fn corner_radius_spring(mut self, spring: Spring) -> Self {
+    pub fn corner_radius_spring(mut self, spring: SpatialModel) -> Self {
         self.corner_radius_spring = Some(spring);
         self
     }
@@ -200,11 +200,11 @@ where
     crate::macros::maybe_assign!(
         corner_radius_spring_maybe,
         corner_radius_spring,
-        Option<Spring>
+        Option<SpatialModel>
     );
 
     #[must_use]
-    pub fn button_expansion_spring(mut self, spring: Spring) -> Self {
+    pub fn button_expansion_spring(mut self, spring: SpatialModel) -> Self {
         self.button_expansion_spring = Some(spring);
         self
     }
@@ -212,7 +212,7 @@ where
     crate::macros::maybe_assign!(
         button_expansion_spring_maybe,
         button_expansion_spring,
-        Option<Spring>
+        Option<SpatialModel>
     );
 
     /// Sets the expansion button ratio of the group.

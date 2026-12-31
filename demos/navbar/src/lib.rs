@@ -92,14 +92,8 @@ impl Page {
                 .active_index(self.active_index)
                 .mode(navbar::Mode::Compact)
                 .motion_scheme(iced_m3::animation::motion::Scheme::Expressive)
-                .effects_spring(iced_m3::animation::motion::Spring {
-                    damping: 0.5,
-                    stiffness: 200.0,
-                })
-                .spatial_spring(iced_m3::animation::motion::Spring {
-                    damping: 0.7,
-                    stiffness: 150.0,
-                }),
+                .effects_spring(iced_m3::animation::motion::EffectsModel::new(1.0, 200.0))
+                .spatial_spring(iced_m3::animation::motion::SpatialModel::new(0.7, 150.0)),
         ]
         .spacing(24)
         .into()

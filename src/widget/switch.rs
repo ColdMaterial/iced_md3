@@ -16,16 +16,13 @@ use iced_widget::core::Svg;
 use crate::{
     animation::{
         Interpolable, midpoint_distance,
-        motion::{self, Spring, SpringValue, fast_effects, fast_spatial},
+        motion::{self, EffectsModel, SpatialModel, ValueSpring},
     },
     style::StateLayer,
     theme::ColorScheme,
     widget::{
         common_icons,
-        internal::{
-            geometry::expanded_bounds,
-            motion::{sync_spring_model, sync_style_spring},
-        },
+        internal::{geometry::expanded_bounds, motion::sync_style_spring},
         ripple::{Ripple, state_layer_overlay},
     },
 };
@@ -157,8 +154,8 @@ where
     icon_mode: IconMode,
     selected: bool,
     on_toggle: Option<Message>,
-    effects_spring: Option<Spring>,
-    spatial_spring: Option<Spring>,
+    effects_spring: Option<EffectsModel>,
+    spatial_spring: Option<SpatialModel>,
 
     // Cache
     style_checked: bool,
@@ -201,26 +198,36 @@ where
 
     #[must_use]
     pub fn motion_scheme(mut self, scheme: motion::Scheme) -> Self {
-        self.effects_spring = Some(fast_effects(scheme));
-        self.spatial_spring = Some(fast_spatial(scheme));
+        self.effects_spring = Some(scheme.fast_effects());
+        self.spatial_spring = Some(scheme.fast_spatial());
         self
     }
 
     #[must_use]
-    pub fn effects_spring(mut self, spring: Spring) -> Self {
+    pub fn effects_spring(mut self, spring: EffectsModel) -> Self {
         self.effects_spring = Some(spring);
         self
     }
 
-    crate::macros::maybe_assign!(effects_spring_maybe, effects_spring, Option<Spring>);
+    crate::macros::maybe_assign!(effects_spring_maybe, effects_spring, Option<EffectsModel>);
 
     #[must_use]
-    pub fn spatial_spring(mut self, spring: Spring) -> Self {
+    pub fn spatial_spring(mut self, spring: SpatialModel) -> Self {
         self.spatial_spring = Some(spring);
         self
     }
 
-    crate::macros::maybe_assign!(spatial_spring_maybe, spatial_spring, Option<Spring>);
+    crate::macros::maybe_assign!(spatial_spring_maybe, spatial_spring, Option<SpatialModel>);
+
+    fn effects_model(&self) -> EffectsModel {
+        self.effects_spring
+            .unwrap_or_else(|| motion::Scheme::default().fast_effects())
+    }
+
+    fn spatial_model(&self) -> SpatialModel {
+        self.spatial_spring
+            .unwrap_or_else(|| motion::Scheme::default().fast_spatial())
+    }
 
     fn icon_rotation_for(&self, selected: bool) -> Radians {
         if selected {
@@ -247,15 +254,13 @@ struct State {
     press_x: Option<f32>,
     drag_position: Option<f32>,
     awaiting_toggle: Option<bool>,
-    last_effects_spring: Spring,
-    last_spatial_spring: Spring,
     last_style: Style,
     ripple: Ripple,
-    icon_rotation_spring: SpringValue<Radians>,
-    icon_opacity_spring: SpringValue<f32>,
-    style_spring: SpringValue<StateStyle>,
-    handle_position_spring: SpringValue<f32>,
-    handle_size_spring: SpringValue<f32>,
+    icon_rotation_spring: ValueSpring<Radians>,
+    icon_opacity_spring: ValueSpring<f32>,
+    style_spring: ValueSpring<StateStyle>,
+    handle_position_spring: ValueSpring<f32>,
+    handle_size_spring: ValueSpring<f32>,
     drag_offset: f32,
 }
 
@@ -272,12 +277,6 @@ where
         let icon_rotation = self.icon_rotation_for(self.selected);
         let style = *self.style.state(self.selected, self.on_toggle.is_some());
         let now = Instant::now();
-        let effects_spring = self
-            .effects_spring
-            .unwrap_or(fast_effects(motion::Scheme::default()));
-        let spatial_spring = self
-            .spatial_spring
-            .unwrap_or(fast_spatial(motion::Scheme::default()));
         let handle_position = rest_position(self.selected);
         let handle_size = self.handle_size(false);
         let icon_opacity = if self.icon_mode == IconMode::Always {
@@ -293,14 +292,12 @@ where
             press_x: None,
             drag_position: None,
             awaiting_toggle: None,
-            last_effects_spring: effects_spring,
-            last_spatial_spring: spatial_spring,
             ripple: Ripple::new(),
-            icon_rotation_spring: SpringValue::new(icon_rotation, spatial_spring, now),
-            icon_opacity_spring: SpringValue::new(icon_opacity, effects_spring, now),
-            style_spring: SpringValue::new(style, effects_spring, now),
-            handle_position_spring: SpringValue::new(handle_position, spatial_spring, now),
-            handle_size_spring: SpringValue::new(handle_size, spatial_spring, now),
+            icon_rotation_spring: ValueSpring::new(icon_rotation, now),
+            icon_opacity_spring: ValueSpring::new(icon_opacity, now),
+            style_spring: ValueSpring::new(style, now),
+            handle_position_spring: ValueSpring::new(handle_position, now),
+            handle_size_spring: ValueSpring::new(handle_size, now),
             drag_offset: 0.0,
             last_style: self.style,
         };
@@ -458,24 +455,6 @@ where
             shell,
         );
 
-        sync_spring_model(
-            &mut state.last_effects_spring,
-            self.effects_spring,
-            &mut [
-                &mut state.icon_opacity_spring.spring,
-                &mut state.style_spring.spring,
-            ],
-        );
-        sync_spring_model(
-            &mut state.last_spatial_spring,
-            self.spatial_spring,
-            &mut [
-                &mut state.icon_rotation_spring.spring,
-                &mut state.handle_position_spring.spring,
-                &mut state.handle_size_spring.spring,
-            ],
-        );
-
         let drag_progress = state.drag_position.map(|drag_position| {
             ((drag_position - HANDLE_CENTER_MIN) / (HANDLE_CENTER_MAX - HANDLE_CENTER_MIN))
                 .clamp(0.0, 1.0)
@@ -537,11 +516,13 @@ where
         }
 
         // Those DO need to be updated every frame, otherwise wacky things happen
-        state.icon_rotation_spring.step(now);
-        state.icon_opacity_spring.step(now);
-        state.handle_size_spring.step(now);
-        state.handle_position_spring.step(now);
-        state.style_spring.step(now);
+        let effects = self.effects_model();
+        let spatial = self.spatial_model();
+        state.icon_rotation_spring.step(spatial, now);
+        state.icon_opacity_spring.step(effects, now);
+        state.handle_size_spring.step(spatial, now);
+        state.handle_position_spring.step(spatial, now);
+        state.style_spring.step(effects, now);
 
         if state
             .awaiting_toggle

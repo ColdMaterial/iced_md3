@@ -37,7 +37,7 @@ use iced_widget::core::{
     window,
 };
 
-use crate::animation::motion::{self, SpringValue};
+use crate::animation::motion::{self, ValueSpring};
 use crate::style::DIM_ALPHA;
 use crate::theme::ColorScheme;
 use crate::widget::internal::focus::Focus;
@@ -1092,11 +1092,7 @@ where
             let now = Instant::now();
             let value = if self.is_secure { 0.0 } else { 1.0 };
 
-            state.eye_spring = Some(SpringValue::new(
-                value,
-                motion::fast_effects(motion::Scheme::default()),
-                now,
-            ));
+            state.eye_spring = Some(ValueSpring::new(value, now));
         }
 
         tree::State::new(state)
@@ -1121,11 +1117,7 @@ where
             let now = Instant::now();
             let value = if self.is_secure { 0.0 } else { 1.0 };
 
-            state.eye_spring = Some(SpringValue::new(
-                value,
-                motion::fast_effects(motion::Scheme::default()),
-                now,
-            ));
+            state.eye_spring = Some(ValueSpring::new(value, now));
         }
     }
 
@@ -1176,7 +1168,7 @@ where
             if let Some(spring) = &mut state.eye_spring {
                 let target = if self.is_secure { 0.0 } else { 1.0 };
                 spring.set_target(target, now);
-                spring.step(now);
+                spring.step(motion::Scheme::default().fast_effects(), now);
 
                 if !spring.is_at_rest() {
                     shell.request_redraw();
@@ -2191,7 +2183,7 @@ pub struct State<P: text::Paragraph> {
     last_click: Option<mouse::Click>,
     cursor: Cursor,
     keyboard_modifiers: keyboard::Modifiers,
-    eye_spring: Option<SpringValue<f32>>,
+    eye_spring: Option<ValueSpring<f32>>,
     context_menu: Option<ContextMenu>,
     text_bounds: Option<Rectangle>,
     history: History,

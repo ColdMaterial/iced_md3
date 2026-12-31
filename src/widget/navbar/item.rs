@@ -34,7 +34,7 @@ pub use crate::widget::internal::navigation_common::NavigationItemContent as Con
 pub use crate::widget::internal::navigation_common::NavigationItemStyle as Style;
 pub use crate::widget::internal::navigation_common::{Colors, State as CommonState};
 use crate::{
-    animation::motion::{self, Spring, default_effects, fast_effects},
+    animation::motion::{self, EffectsModel, SpatialModel},
     widget::{
         hybrid_icon::Icon,
         internal::{
@@ -69,8 +69,8 @@ where
     content: Content<'a, Message>,
     label_font: Option<Font>,
     active: bool,
-    active_transition_spring: Option<Spring>,
-    color_spring: Option<Spring>,
+    active_transition_spring: Option<SpatialModel>,
+    color_spring: Option<EffectsModel>,
 
     // Cache
     label_paragraph: CachedParagraph<Renderer::Font, Renderer::Paragraph>,
@@ -85,15 +85,9 @@ pub struct State {
 }
 
 impl State {
-    fn new(
-        active: bool,
-        colors: Colors,
-        active_spring: Option<Spring>,
-        color_spring: Option<Spring>,
-        now: Instant,
-    ) -> Self {
+    fn new(active: bool, colors: Colors, now: Instant) -> Self {
         Self {
-            common: CommonState::new(active, colors, active_spring, color_spring, now),
+            common: CommonState::new(active, colors, now),
             active,
         }
     }
@@ -136,8 +130,8 @@ where
     #[must_use]
     pub fn motion_scheme_maybe(mut self, scheme: Option<motion::Scheme>) -> Self {
         if let Some(scheme) = scheme {
-            self.color_spring = Some(fast_effects(scheme));
-            self.active_transition_spring = Some(default_effects(scheme));
+            self.color_spring = Some(scheme.fast_effects());
+            self.active_transition_spring = Some(scheme.default_spatial());
         }
         self
     }
@@ -145,10 +139,10 @@ where
     crate::macros::maybe_assign!(
         active_transition_spring_maybe,
         active_transition_spring,
-        Option<Spring>
+        Option<SpatialModel>
     );
 
-    crate::macros::maybe_assign!(color_spring_maybe, color_spring, Option<Spring>);
+    crate::macros::maybe_assign!(color_spring_maybe, color_spring, Option<EffectsModel>);
 
     #[must_use]
     pub fn mode(mut self, mode: Mode) -> Self {
@@ -198,13 +192,7 @@ where
             icon: content_color,
             label: content_color,
         };
-        let state = State::new(
-            self.active,
-            colors,
-            self.active_transition_spring,
-            self.color_spring,
-            Instant::now(),
-        );
+        let state = State::new(self.active, colors, Instant::now());
 
         iced::advanced::widget::tree::State::new(state)
     }
@@ -222,13 +210,7 @@ where
         let state = tree.state.downcast_mut::<State>();
 
         if state.active != self.active {
-            sync_springs(
-                &mut state.common,
-                self.active,
-                &self.style,
-                self.active_transition_spring,
-                self.color_spring,
-            );
+            sync_springs(&mut state.common, self.active, &self.style);
             state.active = self.active;
         }
     }

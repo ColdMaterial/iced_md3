@@ -1,0 +1,23 @@
+[package]
+name = "motion_physics"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+[package.metadata.docs.rs]
+rustdoc-args = [ "--cfg", "docsrs" ]
+all-features = true
+
+[dependencies]
+iced_core = { version = "0.14.0", optional = true }
+palette = { version = "0.7.7", optional = true }
+
+[features]
+default = []
+# Interpolation for Iced types (`Color`, `Point`, `Radians`, `Radius`) and color mixing
+iced = [ "dep:iced_core", "dep:palette" ]
+# Makes the default motion scheme expressive
+expressive-defaults = []
+
+[lints.clippy]
+too_many_arguments = "allow"

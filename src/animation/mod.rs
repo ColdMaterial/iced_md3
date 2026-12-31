@@ -1,4 +1,5 @@
-pub mod motion;
+pub use motion_physics as motion;
+pub use motion_physics::Interpolable;
 
 pub(crate) fn lerp(from: f32, to: f32, t: f32) -> f32 {
     from + (to - from) * t
@@ -14,9 +15,6 @@ pub(crate) mod constants {
 
 #[cfg(feature = "pub-internal-const")]
 pub use constants::*;
-use iced::{Color, Point, Radians, border::Radius};
-
-use crate::style::mix_colors;
 
 fn cubic(t: f32, p1: f32, p2: f32) -> f32 {
     3.0 * (1.0 - t).powi(2) * t * p1 + 3.0 * (1.0 - t) * t.powi(2) * p2 + t.powi(3)
@@ -164,54 +162,6 @@ impl From<Easing> for iced::animation::Easing {
             Easing::Standard => iced::animation::Easing::Custom(standard),
             Easing::StandardAccelerate => iced::animation::Easing::Custom(standard_accelerate),
             Easing::StandardDecelerate => iced::animation::Easing::Custom(standard_decelerate),
-        }
-    }
-}
-
-pub trait Interpolable {
-    fn interpolate(self, other: Self, t: f32) -> Self;
-}
-
-impl Interpolable for Color {
-    fn interpolate(self, other: Self, t: f32) -> Self {
-        mix_colors(self, other, t)
-    }
-}
-
-impl Interpolable for Point {
-    fn interpolate(self, other: Self, t: f32) -> Self {
-        Self::new(
-            self.x * (1.0 - t) + other.x * t,
-            self.y * (1.0 - t) + other.y * t,
-        )
-    }
-}
-
-impl Interpolable for f32 {
-    fn interpolate(self, other: Self, t: f32) -> Self {
-        self * (1.0 - t) + other * t
-    }
-}
-
-impl Interpolable for f64 {
-    fn interpolate(self, other: Self, t: f32) -> Self {
-        self * (1.0 - t as f64) + other * t as f64
-    }
-}
-
-impl Interpolable for Radians {
-    fn interpolate(self, other: Self, t: f32) -> Self {
-        Radians(self.0 * (1.0 - t) + other.0 * t)
-    }
-}
-
-impl Interpolable for Radius {
-    fn interpolate(self, other: Self, t: f32) -> Self {
-        Self {
-            top_left: self.top_left.interpolate(other.top_left, t),
-            top_right: self.top_right.interpolate(other.top_right, t),
-            bottom_right: self.bottom_right.interpolate(other.bottom_right, t),
-            bottom_left: self.bottom_left.interpolate(other.bottom_left, t),
         }
     }
 }

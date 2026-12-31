@@ -51,7 +51,7 @@ use iced::{
 use crate::{
     animation::{
         Interpolable, lerp,
-        motion::{self, Spring, default_effects, fast_effects},
+        motion::{self, EffectsModel, SpatialModel},
     },
     widget::{
         internal::navigation_common::{
@@ -113,8 +113,8 @@ where
     content: Content<'a, Message>,
     label_font: Option<Font>,
     active: bool,
-    active_transition_spring: Option<Spring>,
-    color_spring: Option<Spring>,
+    active_transition_spring: Option<SpatialModel>,
+    color_spring: Option<EffectsModel>,
     hide_labels_when_collapsed: bool,
     /// Width available to the labels, or `None` when the rail grows with its content.
     max_label_width: Option<f32>,
@@ -183,8 +183,8 @@ where
 
     pub fn motion_scheme_maybe(mut self, scheme: Option<motion::Scheme>) -> Self {
         if let Some(scheme) = scheme {
-            self.color_spring = Some(fast_effects(scheme));
-            self.active_transition_spring = Some(default_effects(scheme));
+            self.color_spring = Some(scheme.fast_effects());
+            self.active_transition_spring = Some(scheme.default_spatial());
         }
         self
     }
@@ -192,10 +192,10 @@ where
     crate::macros::maybe_assign!(
         active_transition_spring_maybe,
         active_transition_spring,
-        Option<Spring>
+        Option<SpatialModel>
     );
 
-    crate::macros::maybe_assign!(color_spring_maybe, color_spring, Option<Spring>);
+    crate::macros::maybe_assign!(color_spring_maybe, color_spring, Option<EffectsModel>);
 }
 
 impl<'a, Message, Theme, Renderer> Widget<Message, Theme, Renderer>
@@ -227,13 +227,7 @@ where
 
     fn state(&self) -> iced::advanced::widget::tree::State {
         let colors = colors_for(self.active, &self.style);
-        let common = CommonState::new(
-            self.active,
-            colors,
-            self.active_transition_spring,
-            self.color_spring,
-            Instant::now(),
-        );
+        let common = CommonState::new(self.active, colors, Instant::now());
         let state = State {
             common,
             expansion: self.expanded as usize as f32,
@@ -254,8 +248,6 @@ where
             &mut tree.state.downcast_mut::<State>().common,
             self.active,
             &self.style,
-            self.active_transition_spring,
-            self.color_spring,
         );
     }
 

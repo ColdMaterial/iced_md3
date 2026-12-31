@@ -9,7 +9,7 @@ use iced::{
 use iced_widget::text::IntoFragment;
 
 use crate::{
-    animation::motion::{self, Spring, SpringValue, default_spatial},
+    animation::motion::{self, EffectsModel, SpatialModel, ValueSpring},
     style::StateLayer,
     theme::ColorScheme,
     widget::{
@@ -183,9 +183,9 @@ where
     item_alignment: ItemAlignment,
     container_vertical_padding: Option<f32>,
     motion_scheme: Option<motion::Scheme>,
-    item_active_transition_spring: Option<Spring>,
-    item_color_spring: Option<Spring>,
-    expand_spring: Option<Spring>,
+    item_active_transition_spring: Option<SpatialModel>,
+    item_color_spring: Option<EffectsModel>,
+    expand_spring: Option<SpatialModel>,
     hide_labels_when_collapsed: bool,
     menu_visible: bool,
     fab_visible: bool,
@@ -344,7 +344,7 @@ where
     crate::macros::maybe_assign!(motion_scheme_maybe, motion_scheme, Option<motion::Scheme>);
 
     #[must_use]
-    pub fn item_active_transition_spring(mut self, spring: Spring) -> Self {
+    pub fn item_active_transition_spring(mut self, spring: SpatialModel) -> Self {
         self.item_active_transition_spring = Some(spring);
         self
     }
@@ -352,24 +352,28 @@ where
     crate::macros::maybe_assign!(
         item_active_transition_spring_maybe,
         item_active_transition_spring,
-        Option<Spring>
+        Option<SpatialModel>
     );
 
     #[must_use]
-    pub fn item_color_spring(mut self, spring: Spring) -> Self {
+    pub fn item_color_spring(mut self, spring: EffectsModel) -> Self {
         self.item_color_spring = Some(spring);
         self
     }
 
-    crate::macros::maybe_assign!(item_color_spring_maybe, item_color_spring, Option<Spring>);
+    crate::macros::maybe_assign!(
+        item_color_spring_maybe,
+        item_color_spring,
+        Option<EffectsModel>
+    );
 
     #[must_use]
-    pub fn expand_spring(mut self, spring: Spring) -> Self {
+    pub fn expand_spring(mut self, spring: SpatialModel) -> Self {
         self.expand_spring = Some(spring);
         self
     }
 
-    crate::macros::maybe_assign!(expand_spring_maybe, expand_spring, Option<Spring>);
+    crate::macros::maybe_assign!(expand_spring_maybe, expand_spring, Option<SpatialModel>);
 
     #[must_use]
     pub fn labels(mut self, labels: Labels<'a>) -> Self {
@@ -389,10 +393,10 @@ where
         self
     }
 
-    fn resolve_expand_spring(&self) -> Option<Spring> {
+    fn resolve_expand_spring(&self) -> Option<SpatialModel> {
         match (self.expand_spring, self.motion_scheme) {
             (Some(spring), _) => Some(spring),
-            (None, Some(scheme)) => Some(default_spatial(scheme)),
+            (None, Some(scheme)) => Some(scheme.default_spatial()),
             (None, None) => None,
         }
     }
@@ -403,9 +407,9 @@ where
 }
 
 struct State {
-    width: SpringValue<f32>,
+    width: ValueSpring<f32>,
     /// Normalized expansion progress: 0 = collapsed, 1 = expanded
-    expansion: SpringValue<f32>,
+    expansion: ValueSpring<f32>,
     generation: u64,
     auto_width: Option<(u64, f32)>,
 }
@@ -517,14 +521,11 @@ where
 
     fn state(&self) -> iced::advanced::widget::tree::State {
         let now = Instant::now();
-        let spring = self
-            .resolve_expand_spring()
-            .unwrap_or_else(|| default_spatial(motion::Scheme::default()));
         let width = self.mode.width().0;
         let expansion = self.mode_is_expanded() as usize as f32;
         let mut state = State {
-            width: SpringValue::new(width, spring, now),
-            expansion: SpringValue::new(expansion, spring, now),
+            width: ValueSpring::new(width, now),
+            expansion: ValueSpring::new(expansion, now),
             generation: 0,
             auto_width: None,
         };
@@ -539,9 +540,6 @@ where
         let state = tree.state.downcast_mut::<State>();
         state.generation = state.generation.wrapping_add(1);
 
-        let spring = self.resolve_expand_spring();
-        state.width.set_model_if_some(spring);
-        state.expansion.set_model_if_some(spring);
         state
             .expansion
             .set_target(self.mode_is_expanded() as usize as f32, now);
@@ -972,15 +970,15 @@ where
             _ => Instant::now(),
         };
 
-        let spring = self.resolve_expand_spring();
-        state.width.set_model_if_some(spring);
-        state.expansion.set_model_if_some(spring);
+        let spring = self
+            .resolve_expand_spring()
+            .unwrap_or_else(|| motion::Scheme::default().default_spatial());
 
         let width_before = state.width.value();
         let expansion_before = state.expansion.value();
 
-        state.width.step(now);
-        state.expansion.step(now);
+        state.width.step(spring, now);
+        state.expansion.step(spring, now);
 
         let layout_moved =
             state.width.value() != width_before || state.expansion.value() != expansion_before;

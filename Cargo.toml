@@ -12,8 +12,8 @@ all-features = true
 [dependencies]
 iced = { version = "0.14.0", features = [ "advanced", "canvas" ] }
 iced_widget = { version = "0.14.2", features = [ "svg" ] }
+motion_physics = { path = "motion_physics", features = [ "iced" ] }
 num-traits = "0.2.19"
-palette = "0.7.7"
 polymorpher = { version = "0.1.4", optional = true }
 unicode-segmentation = "1.14.0"
 
@@ -23,14 +23,14 @@ default = [ "expressive-defaults", "shapes" ]
 advanced = []
 pub-internal-const = []
 # Makes the default motion scheme expressive
-expressive-defaults = []
+expressive-defaults = [ "motion_physics/expressive-defaults" ]
 # Re-exports the library's built-in SVG icons
 icons = []
 # Material Shapes - requires a dependency so it's optional
 shapes = [ "dep:polymorpher", "iced/canvas" ]
 
 [workspace]
-members = ["demos/*"]
+members = ["demos/*", "motion_physics"]
 
 [lints.clippy]
 too_many_arguments = "allow"

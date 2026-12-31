@@ -19,7 +19,7 @@ use iced_widget::text;
 use crate::{
     animation::{
         Interpolable,
-        motion::{self, Spring, SpringValue, fast_effects, fast_spatial},
+        motion::{self, EffectsModel, SpatialModel, ValueSpring},
     },
     style::{DISABLED_STATE_LAYER_OPACITY, Elevation, StateLayer, shadow},
     theme::{Accent, ColorScheme},
@@ -727,8 +727,8 @@ where
     pub(crate) size: Size,
     elevation: Elevation,
     selected: Option<bool>,
-    style_spring: Option<Spring>,
-    corner_radius_spring: Option<Spring>,
+    style_spring: Option<EffectsModel>,
+    corner_radius_spring: Option<SpatialModel>,
 
     // Cache
     is_hovered: bool,
@@ -808,23 +808,23 @@ where
 
     #[must_use]
     pub fn motion_scheme(mut self, scheme: motion::Scheme) -> Self {
-        self.style_spring = Some(fast_effects(scheme));
-        self.corner_radius_spring = Some(fast_spatial(scheme));
+        self.style_spring = Some(scheme.fast_effects());
+        self.corner_radius_spring = Some(scheme.fast_spatial());
         self
     }
 
     crate::macros::maybe_delegate!(motion_scheme_maybe, motion_scheme, Option<motion::Scheme>);
 
     #[must_use]
-    pub fn style_spring(mut self, spring: Spring) -> Self {
+    pub fn style_spring(mut self, spring: EffectsModel) -> Self {
         self.style_spring = Some(spring);
         self
     }
 
-    crate::macros::maybe_assign!(style_spring_maybe, style_spring, Option<Spring>);
+    crate::macros::maybe_assign!(style_spring_maybe, style_spring, Option<EffectsModel>);
 
     #[must_use]
-    pub fn corner_radius_spring(mut self, spring: Spring) -> Self {
+    pub fn corner_radius_spring(mut self, spring: SpatialModel) -> Self {
         self.corner_radius_spring = Some(spring);
         self
     }
@@ -832,17 +832,17 @@ where
     crate::macros::maybe_assign!(
         corner_radius_spring_maybe,
         corner_radius_spring,
-        Option<Spring>
+        Option<SpatialModel>
     );
 
-    fn get_style_spring(&self) -> Spring {
+    fn get_style_spring(&self) -> EffectsModel {
         self.style_spring
-            .unwrap_or(fast_effects(motion::Scheme::default()))
+            .unwrap_or(motion::Scheme::default().fast_effects())
     }
 
-    fn get_corner_radius_spring(&self) -> Spring {
+    fn get_corner_radius_spring(&self) -> SpatialModel {
         self.corner_radius_spring
-            .unwrap_or(fast_spatial(motion::Scheme::default()))
+            .unwrap_or(motion::Scheme::default().fast_spatial())
     }
 
     pub(crate) fn is_disabled(&self) -> bool {
@@ -853,9 +853,9 @@ where
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct State {
     is_pressed: bool,
-    style_spring: SpringValue<StateStyle>,
+    style_spring: ValueSpring<StateStyle>,
     ripple: Ripple,
-    corner_radius_spring: Option<SpringValue<Radius>>,
+    corner_radius_spring: Option<ValueSpring<Radius>>,
     last_style: Style,
 }
 
@@ -878,7 +878,7 @@ where
         let now = Instant::now();
         let state = State {
             is_pressed: false,
-            style_spring: SpringValue::new(*style, self.get_style_spring(), now),
+            style_spring: ValueSpring::new(*style, now),
             ripple: Ripple::new(),
             corner_radius_spring: None,
             last_style: self.style,
@@ -1007,11 +1007,7 @@ where
                 size.width.min(size.height) / 2.0,
             );
             let now = Instant::now();
-            state.corner_radius_spring = Some(SpringValue::new(
-                corner_radius,
-                self.get_corner_radius_spring(),
-                now,
-            ));
+            state.corner_radius_spring = Some(ValueSpring::new(corner_radius, now));
         }
 
         let content_area_width = size.width - padding.left - padding.right;
@@ -1072,9 +1068,7 @@ where
             PressUpdate::Lost | PressUpdate::Ignored => {}
         }
 
-        state.style_spring.set_model(self.get_style_spring());
         let corner_radius_spring = state.corner_radius_spring.as_mut().unwrap();
-        corner_radius_spring.set_model(self.get_corner_radius_spring());
 
         let now = Instant::now();
 
@@ -1099,8 +1093,8 @@ where
             shell.request_redraw();
         }
 
-        state.style_spring.step(now);
-        corner_radius_spring.step(now);
+        state.style_spring.step(self.get_style_spring(), now);
+        corner_radius_spring.step(self.get_corner_radius_spring(), now);
     }
 
     fn draw(

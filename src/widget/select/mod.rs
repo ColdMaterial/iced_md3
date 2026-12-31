@@ -25,7 +25,7 @@ use iced::{
 use iced_widget::text::IntoFragment;
 
 use crate::{
-    animation::motion::{self, Spring, SpringValue, default_spatial},
+    animation::motion::{self, SpatialModel, ValueSpring},
     style::{DIM_ALPHA, Elevation, mix_colors, shadow},
     theme::ColorScheme,
     widget::{
@@ -178,7 +178,7 @@ where
     clearable: bool,
     close_on_select: bool,
     searchable: bool,
-    motion_spring: Option<Spring>,
+    motion_spring: Option<SpatialModel>,
     style: Style,
     menu_style: menu::Style,
     tooltip_style: tooltip::Style,
@@ -388,12 +388,12 @@ where
 
     #[must_use]
     pub fn motion_scheme(mut self, scheme: motion::Scheme) -> Self {
-        self.motion_spring = Some(default_spatial(scheme));
+        self.motion_spring = Some(scheme.default_spatial());
         self
     }
 
     #[must_use]
-    pub fn motion_spring(mut self, spring: Spring) -> Self {
+    pub fn motion_spring(mut self, spring: SpatialModel) -> Self {
         self.motion_spring = Some(spring);
         self
     }
@@ -927,8 +927,7 @@ where
             _ => {}
         }
 
-        state.progress.set_model_if_some(self.motion_spring);
-        state.animate(shell);
+        state.animate(self.motion_spring, shell);
     }
 
     fn mouse_interaction(
@@ -1052,6 +1051,7 @@ where
                 max_menu_height: self.max_menu_height,
                 font: self.font,
                 labels: self.labels.clone(),
+                motion_spring: self.motion_spring,
             };
 
             // The menu's tooltip is a sibling of the surface and not one of its nested overlays:
@@ -1107,7 +1107,7 @@ struct State {
     /// Active scrollbar drag, storing the grab offset inside the thumb.
     scrollbar_drag: Option<f32>,
     /// Open/close progress driven by a spring: `0.0` is fully closed, `1.0` fully open.
-    progress: SpringValue<f32>,
+    progress: ValueSpring<f32>,
     /// Options highlighted by the menu. Kept while closing so the highlight does not jump when
     /// the selection changes right after a pick.
     shown_selected: Option<usize>,
@@ -1157,7 +1157,7 @@ struct MenuGeometry {
 impl Default for State {
     fn default() -> Self {
         let now = Instant::now();
-        let mut progress = SpringValue::new(0.0, default_spatial(motion::Scheme::default()), now);
+        let mut progress = ValueSpring::new(0.0, now);
         progress.reset(0.0, now);
 
         Self {
@@ -1234,9 +1234,10 @@ impl State {
         self.progress.set_target(0.0, Instant::now());
     }
 
-    fn animate<Message>(&mut self, shell: &mut Shell<'_, Message>) {
+    fn animate<Message>(&mut self, model: Option<SpatialModel>, shell: &mut Shell<'_, Message>) {
         let now = Instant::now();
         let target = if self.is_open { 1.0 } else { 0.0 };
+        let model = model.unwrap_or_else(|| motion::Scheme::default().default_spatial());
 
         self.progress.set_target(target, now);
 
@@ -1244,7 +1245,7 @@ impl State {
             shell.request_redraw();
         }
 
-        self.progress.step(now);
+        self.progress.step(model, now);
     }
 
     /// Clears the search query and resets its caret, selection and history.
@@ -1315,6 +1316,7 @@ struct Overlay<'a, T, Message> {
     max_menu_height: f32,
     font: Option<Font>,
     labels: Labels<'a>,
+    motion_spring: Option<SpatialModel>,
 }
 
 /// A tooltip the open menu wants to show, described so `Select::overlay` can draw it outside the
@@ -2436,7 +2438,10 @@ where
             shell.request_redraw();
         }
 
-        self.state.progress.step(now);
+        let model = self
+            .motion_spring
+            .unwrap_or_else(|| motion::Scheme::default().default_spatial());
+        self.state.progress.step(model, now);
 
         // `Select::overlay` drops the popup as soon as this spring comes to rest, but the runtime
         // only rebuilds overlay layouts during `update`. Ask for a relayout while we still can, so

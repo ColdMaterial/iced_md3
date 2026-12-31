@@ -15,16 +15,12 @@ use iced::{
 use crate::{
     animation::{
         Interpolable,
-        motion::{self, Spring, SpringValue, fast_effects, fast_spatial},
+        motion::{self, EffectsModel, SpatialModel, ValueSpring},
     },
     style::{StateLayer, crossfade_color},
     theme::ColorScheme,
     widget::{
-        internal::{
-            geometry::centered_square,
-            interaction,
-            motion::{sync_spring_model, sync_style_spring},
-        },
+        internal::{geometry::centered_square, interaction, motion::sync_style_spring},
         ripple::Ripple,
     },
 };
@@ -37,8 +33,8 @@ const OUTLINE_WIDTH: f32 = 2.0;
 const STATE_LAYER_SIZE: f32 = 40.0;
 const DISABLED_OPACITY: f32 = crate::style::DISABLED_STATE_LAYER_OPACITY;
 
-const DEFAULT_EFFECTS_SPRING: Spring = Spring::new(1.0, 1600.0);
-const DEFAULT_SPATIAL_SPRING: Spring = Spring::new(0.9, 1000.0);
+const DEFAULT_EFFECTS_SPRING: EffectsModel = EffectsModel::new(1.0, 1600.0);
+const DEFAULT_SPATIAL_SPRING: SpatialModel = SpatialModel::new(0.9, 1000.0);
 
 fn stroke_line<Renderer>(
     frame: &mut canvas::Frame<Renderer>,
@@ -238,8 +234,8 @@ where
     style: Style,
     value: Value,
     on_toggle: Option<Message>,
-    effects_spring: Option<Spring>,
-    spatial_spring: Option<Spring>,
+    effects_spring: Option<EffectsModel>,
+    spatial_spring: Option<SpatialModel>,
     style_checked: bool,
 }
 
@@ -271,30 +267,36 @@ where
     crate::macros::maybe_assign!(on_toggle_maybe, on_toggle, Option<Message>);
 
     pub fn motion_scheme(mut self, scheme: motion::Scheme) -> Self {
-        self.effects_spring = Some(fast_effects(scheme));
-        self.spatial_spring = Some(fast_spatial(scheme));
+        self.effects_spring = Some(scheme.fast_effects());
+        self.spatial_spring = Some(scheme.fast_spatial());
         self
     }
 
-    pub fn effects_spring(mut self, spring: Spring) -> Self {
+    pub fn effects_spring(mut self, spring: EffectsModel) -> Self {
         self.effects_spring = Some(spring);
         self
     }
 
-    pub fn spatial_spring(mut self, spring: Spring) -> Self {
+    pub fn spatial_spring(mut self, spring: SpatialModel) -> Self {
         self.spatial_spring = Some(spring);
         self
+    }
+
+    fn effects_model(&self) -> EffectsModel {
+        self.effects_spring.unwrap_or(DEFAULT_EFFECTS_SPRING)
+    }
+
+    fn spatial_model(&self) -> SpatialModel {
+        self.spatial_spring.unwrap_or(DEFAULT_SPATIAL_SPRING)
     }
 }
 
 struct State {
     ripple: Ripple,
     is_pressed: bool,
-    check: SpringValue<f32>,
-    morph: SpringValue<f32>,
-    style_spring: SpringValue<StateStyle>,
-    last_effects_spring: Spring,
-    last_spatial_spring: Spring,
+    check: ValueSpring<f32>,
+    morph: ValueSpring<f32>,
+    style_spring: ValueSpring<StateStyle>,
     last_style: Style,
 }
 
@@ -311,8 +313,6 @@ where
         let enabled = self.on_toggle.is_some();
         let target_style = *self.style.state(self.value, enabled);
         let now = Instant::now();
-        let effects_spring = self.effects_spring.unwrap_or(DEFAULT_EFFECTS_SPRING);
-        let spatial_spring = self.spatial_spring.unwrap_or(DEFAULT_SPATIAL_SPRING);
         let (check, morph) = match self.value {
             Value::Unchecked => (0.0, 0.0),
             Value::Checked => (1.0, 0.0),
@@ -322,11 +322,9 @@ where
         let state = State {
             ripple: Ripple::new(),
             is_pressed: false,
-            check: SpringValue::new(check, spatial_spring, now),
-            morph: SpringValue::new(morph, spatial_spring, now),
-            style_spring: SpringValue::new(target_style, effects_spring, now),
-            last_effects_spring: effects_spring,
-            last_spatial_spring: spatial_spring,
+            check: ValueSpring::new(check, now),
+            morph: ValueSpring::new(morph, now),
+            style_spring: ValueSpring::new(target_style, now),
             last_style: self.style,
         };
 
@@ -485,17 +483,6 @@ where
             .ripple
             .handle_in(event, bounds, layer_bounds, cursor, enabled, shell);
 
-        sync_spring_model(
-            &mut state.last_effects_spring,
-            self.effects_spring,
-            &mut [&mut state.style_spring.spring],
-        );
-        sync_spring_model(
-            &mut state.last_spatial_spring,
-            self.spatial_spring,
-            &mut [&mut state.check.spring, &mut state.morph.spring],
-        );
-
         let target_style = *self.style.state(self.value, enabled);
 
         if sync_style_spring(
@@ -529,9 +516,9 @@ where
             shell.request_redraw();
         }
 
-        state.check.step(now);
-        state.morph.step(now);
-        state.style_spring.step(now);
+        state.check.step(self.spatial_model(), now);
+        state.morph.step(self.spatial_model(), now);
+        state.style_spring.step(self.effects_model(), now);
 
         if state.check.is_at_rest()
             && state.morph.is_at_rest()
