@@ -35,8 +35,17 @@ check:
 wasm:
 	trunk build --release
 
-serve-site:
-	trunk serve
+site: wasm
+	RUSTDOCFLAGS="--cfg docsrs" cargo +nightly doc --no-deps -p iced_m3 -p iced_md3_shapes -p iced_md3_theme -p motion_physics --all-features
+	mkdir -p publish/doc
+	cp -r target/doc/. publish/doc/
+	cp site/doc/index.html publish/doc/index.html
+	cp site/style.css publish/style.css
+	cp -r site/fonts publish/fonts
+	cp site/index.html publish/index.html
+
+serve-site: site
+	python3 -m http.server 8000 --directory publish --bind 127.0.0.1
 
 loc:
 	cloc src/

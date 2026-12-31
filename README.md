@@ -16,12 +16,7 @@
 - [Elevation](https://m3.material.io/styles/elevation/overview)
 - Support for text or SVG icons
 
-Try the web  [showcase](https://coldmaterial.github.io/iced_m3/)!
-
-You can go see the demos [here](https://github.com/ColdMaterial/iced_md3/blob/main/demos/)!
-
-[Chilen](https://github.com/tpaau/chilen) uses `iced_m3` extensively, you can check how the library
-is used there too!
+See the [website](https://coldmaterial.github.io/iced_m3) for docs and the web showcase!
 
 
 # Usage
@@ -30,14 +25,13 @@ Run this in your project:
 cargo add iced_m3 --git https://github.com/ColdMaterial/iced_md3.git
 ```
 
-This library is largely for use in my personal projects (like
-[Chilen](https://github.com/tpaau/chilen)), and constantly changing, so consider pinning a commit if
-you wish to use it in your project. I also don't plan on releasing this on
-[crates.io](https://crates.io) anytime soon, largely for the same reason.
+This library is constantly changing, so consider pinning a commit if you wish to use it in your
+project.
 
-`iced_m3` is compatible with Iced **`0.14.0`** and will most likely be kept up to date with stable
-Iced releases.
+Iced MD3 is compatible with Iced **`0.14.0`**, but is planned to migrate to the master branch of
+Iced. Once it's fully migrated, a version compatible with the 0.14 release of iced will be published
+on crates.io.
 
 # Advanced
-Widgets used internally by `iced_m3` for other widgets that may also be useful outside of `iced_m3`.
-Those are gated behind the `advanced` feature.
+Additional widgets not related to the material design system. Those are gated behind the `advanced`
+feature.

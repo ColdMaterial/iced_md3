@@ -1,6 +1,6 @@
 [build]
-target = "site/index.html"
-dist = "publish"
+target = "site/showcase.html"
+dist = "publish/showcase"
 release = true
 public_url = "./"
 
