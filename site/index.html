@@ -7,7 +7,7 @@
 	<meta name="theme-color" media="(prefers-color-scheme: light)" content="#fef7ff">
 	<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#141218">
 	<title>iced_m3 showcase</title>
-	<style>
+</title>	<style>
 		:root {
 			color-scheme: light dark;
 
@@ -35,16 +35,29 @@
 		}
 
 		body {
+			display: flex;
+			flex-direction: column;
 			font-family: "Roboto", "Segoe UI", system-ui, sans-serif;
 			color: var(--on-surface);
 			transition: background-color 0.2s ease, color 0.2s ease;
 		}
 
+		#gpu-warning {
+			flex: 0 0 auto;
+			padding: 10px 16px;
+			background: var(--warning-surface);
+			color: var(--warning-on-surface);
+			font-size: 14px;
+			line-height: 1.5;
+			text-align: center;
+		}
+
 		#status {
 			display: flex;
+			flex: 1 1 auto;
 			align-items: center;
 			justify-content: center;
-			height: 100%;
+			min-height: 0;
 			padding: 24px;
 			text-align: center;
 			font-size: 14px;
@@ -52,32 +65,26 @@
 			opacity: 0.7;
 		}
 
-		#gpu-warning {
-			max-width: 28em;
-			margin: 12px auto 0;
-			padding: 10px 16px;
-			border-radius: 8px;
-			background: var(--warning-surface);
-			color: var(--warning-on-surface);
+		body > canvas {
+			flex: 1 1 auto;
+			width: 100% !important;
+			height: auto !important;
+			min-height: 0;
 		}
 	</style>
 
 	<link data-trunk rel="rust" href="../demos/showcase" data-bin="showcase" />
 </head>
 <body>
-	<div id="status">
-		<div>
-			<div id="status-text">Loading the showcase…</div>
-			<div id="gpu-warning" hidden>
-				WebGPU is not available in this browser, so the showcase falls back to WebGL.
-				Without hardware acceleration it can feel choppy.
-			</div>
-		</div>
+	<div id="gpu-warning" hidden>
+		WebGPU is not available in this browser, so the showcase falls back to WebGL.
+		Without hardware acceleration it can feel choppy.
 	</div>
+
+	<div id="status">Loading the showcase…</div>
 
 	<script>
 		const status = document.getElementById("status");
-		const statusText = document.getElementById("status-text");
 		const gpuWarning = document.getElementById("gpu-warning");
 
 		function showFailure(error) {
@@ -86,29 +93,23 @@
 			}
 
 			status.style.opacity = "1";
-			statusText.textContent = `Failed to start the showcase: ${error}`;
+			status.textContent = `Failed to start the showcase: ${error}`;
 			console.error(error);
 		}
 
 		async function warnIfNoWebGpu() {
-			const showWarning = () => {
-				if (gpuWarning.isConnected) {
-					gpuWarning.hidden = false;
-				}
-			};
-
 			if (!("gpu" in navigator)) {
-				showWarning();
+				gpuWarning.hidden = false;
 				return;
 			}
 
 			try {
 				const adapter = await navigator.gpu.requestAdapter();
 				if (!adapter) {
-					showWarning();
+					gpuWarning.hidden = false;
 				}
 			} catch {
-				showWarning();
+				gpuWarning.hidden = false;
 			}
 		}
 
