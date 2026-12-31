@@ -23,8 +23,6 @@ pub mod radio;
 pub(crate) mod ripple;
 pub mod scrollable;
 pub mod select;
-#[cfg(feature = "shapes")]
-pub mod shapes;
 pub mod slider;
 pub mod switch;
 pub mod text_input;
@@ -273,18 +271,6 @@ where
     Renderer::Font: From<iced::Font>,
 {
     tooltip::Tooltip::new(style, base)
-}
-
-#[cfg(feature = "shapes")]
-#[must_use]
-pub fn shape<'a, Renderer>(
-    polygon: polymorpher::RoundedPolygon,
-    style: shapes::Style<'a>,
-) -> shapes::MaterialShape<'a, Renderer>
-where
-    Renderer: 'a + iced_widget::renderer::geometry::Renderer,
-{
-    shapes::MaterialShape::new(polygon, style)
 }
 
 /// Loading indicators show the progress of a process for a short wait time

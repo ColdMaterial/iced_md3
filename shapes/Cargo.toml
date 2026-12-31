@@ -1,0 +1,23 @@
+[package]
+name = "iced_md3_shapes"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+repository = "https://github.com/ColdMaterial/iced_md3"
+
+[package.metadata.docs.rs]
+rustdoc-args = [ "--cfg", "docsrs" ]
+all-features = true
+
+[dependencies]
+iced_widget = { version = "0.14.2", features = [ "canvas" ] }
+motion_physics = { path = "../motion_physics", features = [ "iced" ] }
+polymorpher = "0.1.4"
+
+[features]
+default = [ "expressive-defaults" ]
+# Makes the default motion scheme expressive
+expressive-defaults = [ "motion_physics/expressive-defaults" ]
+
+[lints.clippy]
+too_many_arguments = "allow"

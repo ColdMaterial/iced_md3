@@ -1428,11 +1428,20 @@ name = "iced_m3"
 version = "0.1.0"
 dependencies = [
  "iced",
+ "iced_md3_shapes",
  "iced_widget",
  "motion_physics",
  "num-traits",
- "polymorpher",
  "unicode-segmentation",
+]
+
+[[package]]
+name = "iced_md3_shapes"
+version = "0.1.0"
+dependencies = [
+ "iced_widget",
+ "motion_physics",
+ "polymorpher",
 ]
 
 [[package]]
@@ -3028,6 +3037,7 @@ dependencies = [
  "fonts",
  "iced",
  "iced_m3",
+ "iced_md3_shapes",
 ]
 
 [[package]]

@@ -1,22 +1,23 @@
-//! The M3 shape system includes original shapes, a corner radius scale, and built-in shape morphing
+//! Material Design 3 shapes and shape morphing for Iced.
+//!
+//! Shapes are built with [`polymorpher::RoundedPolygon`] and drawn by [`MaterialShape`].
+//! Enable the `expressive-defaults` feature to make the default motion scheme expressive.
 
-use iced::time::Instant;
+#![cfg_attr(docsrs, feature(doc_cfg))]
 
-use iced::{Element, Point, Size};
 use iced_widget::{
     Canvas,
     canvas::{self, Cache, Fill, Path, Stroke, fill::Rule},
+    core::{Color, Element, Event, Point, Rectangle, Size, Vector, time::Instant},
 };
 
 pub use polymorpher;
 use polymorpher::{Morph, RoundedPolygon};
 
-use crate::{
-    animation::motion::{SpatialModel, Spring},
-    theme::ColorScheme,
-};
+use motion_physics::{SpatialModel, Spring};
 
-pub(crate) fn cubics_to_iced_path(cubics: &[polymorpher::Cubic], size: Size) -> Path {
+/// Converts Material cubic curves into an Iced path, fitted to the smaller side of `size`.
+pub fn cubics_to_iced_path(cubics: &[polymorpher::Cubic], size: Size) -> Path {
     let side = size.width.min(size.height);
     let offset_x = (size.width - side) * 0.5;
     let offset_y = (size.height - side) * 0.5;
@@ -41,12 +42,13 @@ pub(crate) fn cubics_to_iced_path(cubics: &[polymorpher::Cubic], size: Size) -> 
     })
 }
 
-pub(crate) fn to_iced_path(polygon: &RoundedPolygon, size: Size) -> Path {
+/// Converts a Material rounded polygon into an Iced path, fitted to the smaller side of `size`.
+pub fn to_iced_path(polygon: &RoundedPolygon, size: Size) -> Path {
     let polygon = polygon.clone().normalized();
     cubics_to_iced_path(&polygon.cubics, size)
 }
 
-/// The style of the shape.
+/// Fill and optional stroke of a [`MaterialShape`].
 #[derive(Debug, Clone, Copy)]
 pub struct Style<'a> {
     pub fill: canvas::Style,
@@ -54,11 +56,24 @@ pub struct Style<'a> {
 }
 
 impl<'a> Style<'a> {
-    pub fn new(theme: &(impl ColorScheme + ?Sized)) -> Self {
+    /// Creates a solid fill from any color or gradient accepted by the canvas.
+    pub fn new(fill: impl Into<canvas::Style>) -> Self {
         Self {
-            fill: canvas::Style::Solid(theme.primary()),
+            fill: fill.into(),
             stroke: None,
         }
+    }
+
+    /// Creates a solid-fill style.
+    pub fn solid(color: Color) -> Self {
+        Self::new(color)
+    }
+
+    /// Sets the outline drawn around the shape.
+    #[must_use]
+    pub fn stroke(mut self, stroke: Stroke<'a>) -> Self {
+        self.stroke = Some(stroke);
+        self
     }
 }
 
@@ -86,20 +101,20 @@ impl MorphTransition {
         self.spring.reset(now);
     }
 
-    pub fn step(&mut self, spring: SpatialModel, now: Instant) {
+    fn step(&mut self, spring: SpatialModel, now: Instant) {
         self.spring.step(spring, now);
     }
 }
 
-/// Adds a margin to the shape canvas so that it doesn't get clipped when the morph transition spring overshoots.
+/// Margin added around a shape canvas so a morph spring can overshoot without clipping.
 #[derive(Debug, Default, Clone, Copy, PartialEq, PartialOrd)]
 pub enum OvershootMargin {
-    /// Don't add any margin to the shape (this is the default).
+    /// No extra margin (default).
     #[default]
     None,
-    /// Set a manual margin value.
+    /// Fixed margin in pixels.
     Fixed(f32),
-    /// Automatically detect the margin.
+    /// Margin estimated from the spring's overshoot distance.
     Auto,
 }
 
@@ -108,16 +123,17 @@ impl OvershootMargin {
         match self {
             OvershootMargin::None => 0.0,
             OvershootMargin::Fixed(value) => *value,
-            // TODO: Maybe there's a better way of doing this?
-            // `SpatialModel::overshoot_distance(...)` returns the maximum distance a vertex could
-            // overshoot with if it was displaced from one edge of the canvas to the other. However,
-            // this should never happen with correctly labeled shapes, so we divide the value by 4.
+            // SpatialModel::overshoot_distance assumes a full-canvas displacement, which is
+            // larger than real shape morphs ever produce.
             OvershootMargin::Auto => spring.overshoot_distance(size) / 4.0,
         }
     }
 }
 
-/// Abstract Material shape widget.
+/// Draws a Material shape and morphs it when the polygon changes.
+///
+/// Morphing is disabled by default for performance reasons. You have to manually pass a spring to
+/// the shape to morph it.
 pub struct MaterialShape<'a, Renderer>
 where
     Renderer: iced_widget::renderer::geometry::Renderer,
@@ -134,6 +150,7 @@ impl<'a, Renderer> MaterialShape<'a, Renderer>
 where
     Renderer: iced_widget::renderer::geometry::Renderer,
 {
+    /// Creates a shape widget displaying `polygon`.
     #[must_use]
     pub fn new(polygon: RoundedPolygon, style: Style<'a>) -> Self {
         Self {
@@ -146,23 +163,28 @@ where
         }
     }
 
-    /// Sets the size of the shape.
+    /// Sets the side length of the square canvas in pixels.
     #[must_use]
     pub fn size(mut self, size: f32) -> Self {
         self.size = size;
         self
     }
 
-    /// Sets the transition spring used for shape morphing.
+    /// Sets the spring used to animate changes between polygons.
     #[must_use]
     pub fn transition_spring(mut self, spring: SpatialModel) -> Self {
         self.spring = Some(spring);
         self
     }
 
-    crate::macros::maybe_assign!(transition_spring_maybe, spring, Option<SpatialModel>);
+    /// Sets the transition spring, or disables morphing when `None`.
+    #[must_use]
+    pub fn transition_spring_maybe(mut self, spring: Option<SpatialModel>) -> Self {
+        self.spring = spring;
+        self
+    }
 
-    /// Sets the [overshoot margin](OvershootMargin) of the shape.
+    /// Sets the [`OvershootMargin`] of the shape.
     #[must_use]
     pub fn overshoot_margin(mut self, margin: OvershootMargin) -> Self {
         self.overshoot_margin = margin;
@@ -170,6 +192,7 @@ where
     }
 }
 
+/// Canvas state that keeps the running morph in sync with the current polygon.
 #[derive(Default)]
 pub struct State {
     transition: Option<MorphTransition>,
@@ -186,9 +209,9 @@ where
     fn update(
         &self,
         state: &mut Self::State,
-        _event: &iced::Event,
-        _bounds: iced::Rectangle,
-        _cursor: iced::advanced::mouse::Cursor,
+        _event: &Event,
+        _bounds: Rectangle,
+        _cursor: iced_widget::core::mouse::Cursor,
     ) -> Option<canvas::Action<Message>> {
         match self.spring {
             Some(_) => {
@@ -236,15 +259,15 @@ where
         state: &Self::State,
         renderer: &Renderer,
         _theme: &Theme,
-        bounds: iced::Rectangle,
-        _cursor: iced::advanced::mouse::Cursor,
+        bounds: Rectangle,
+        _cursor: iced_widget::core::mouse::Cursor,
     ) -> Vec<canvas::Geometry<Renderer>> {
         let padding = self
             .spring
             .as_ref()
             .map(|s| self.overshoot_margin.value(s, self.size))
             .unwrap_or(0.0);
-        let shape_size = iced::Size::new(
+        let shape_size = Size::new(
             (bounds.width - 2.0 * padding).max(0.0),
             (bounds.height - 2.0 * padding).max(0.0),
         );
@@ -256,7 +279,7 @@ where
                 .map(|t| t.value(shape_size))
                 .unwrap_or(to_iced_path(&self.polygon, shape_size));
 
-            frame.translate(iced::Vector::new(padding, padding));
+            frame.translate(Vector::new(padding, padding));
             frame.fill(
                 &path,
                 Fill {

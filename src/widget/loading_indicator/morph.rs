@@ -10,7 +10,7 @@ use iced_widget::{
 };
 
 use crate::animation::motion::Spring;
-use crate::widget::shapes::cubics_to_iced_path;
+use iced_md3_shapes::cubics_to_iced_path;
 
 use super::Style;
 use super::constants::{DEFAULT_CONTAINER_SIZE, DEFAULT_INDICATOR_SIZE};
@@ -18,12 +18,12 @@ use super::constants::{DEFAULT_CONTAINER_SIZE, DEFAULT_INDICATOR_SIZE};
 mod constants {
     use std::{sync::LazyLock, time::Duration};
 
-    use polymorpher::{
+    use iced_md3_shapes::polymorpher::{
         Morph, RoundedPolygon,
         shapes::{cookie4, cookie9, oval, pentagon, pill, soft_burst, sunny},
     };
 
-    use crate::animation::motion::SpatialModel;
+    use motion_physics::SpatialModel;
 
     pub const LINEAR_ROTATION_CYCLE: Duration = Duration::from_secs(5);
     pub const MORPH_CYCLE: Duration = Duration::from_millis(650);

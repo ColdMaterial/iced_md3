@@ -6,8 +6,9 @@ use iced_m3::{
     animation::motion,
     spacing::SPACE_150,
     theme::{ColorScheme, Theme},
-    widget::{Action, card, shape},
+    widget::{Action, card},
 };
+use iced_md3_shapes::{MaterialShape, OvershootMargin, Style};
 
 #[derive(Clone, Debug)]
 pub enum Message {
@@ -133,8 +134,8 @@ impl Shape {
         }
     }
 
-    pub fn to_rounded_polygon(self) -> iced_m3::widget::shapes::polymorpher::RoundedPolygon {
-        use iced_m3::widget::shapes::polymorpher::shapes;
+    pub fn to_rounded_polygon(self) -> iced_md3_shapes::polymorpher::RoundedPolygon {
+        use iced_md3_shapes::polymorpher::shapes;
 
         match self {
             Self::Circle => shapes::circle(None),
@@ -176,7 +177,7 @@ impl Shape {
     }
 }
 
-impl From<Shape> for iced_m3::widget::shapes::polymorpher::RoundedPolygon {
+impl From<Shape> for iced_md3_shapes::polymorpher::RoundedPolygon {
     fn from(shape: Shape) -> Self {
         shape.to_rounded_polygon()
     }
@@ -188,11 +189,7 @@ pub struct Page {
 }
 
 fn shape_widget(selected: Shape, theme: &Theme) -> impl Into<Element<'static, Message>> {
-    shape(
-        selected.to_rounded_polygon(),
-        iced_m3::widget::shapes::Style::new(theme),
-    )
-    .size(48.0)
+    MaterialShape::new(selected.to_rounded_polygon(), Style::new(theme.primary())).size(48.0)
 }
 
 impl Page {
@@ -241,11 +238,11 @@ impl Page {
                 .font(fonts::text_bold())
                 .size(24.0)
                 .color(theme.on_surface()),
-            shape(
+            MaterialShape::new(
                 self.selected.to_rounded_polygon(),
-                iced_m3::widget::shapes::Style::new(theme)
+                Style::new(theme.primary()),
             )
-            .overshoot_margin(iced_m3::widget::shapes::OvershootMargin::Auto)
+            .overshoot_margin(OvershootMargin::Auto)
             .transition_spring(motion::Scheme::Expressive.fast_spatial())
             .size(200.0),
             text(format!("Selected: {}", self.selected.as_str())).color(theme.on_surface()),
