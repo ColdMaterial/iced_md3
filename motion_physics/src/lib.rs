@@ -17,26 +17,25 @@
 //! resolve from the scheme they are called on, so switching schemes updates every animation at
 //! once.
 //!
-//! Preset names read as `<speed>_<kind>_<scheme>`.
+//! Preset names read as `<speed>_<kind>_<scheme>`. Values come from the official spring tokens
+//! `md.sys.motion.spring.<speed>.<kind>`, which carry no scheme: the scheme is picked at the
+//! product level and resolves the same token name to a different value.
 //!
 //! **Kind**
 //!
-//! `spatial` springs move things: position, size, rotation, shape. They may
-//! overshoot.
+//! `spatial` springs move things: position, size, rotation, shape. They may overshoot.
 //!
-//! `effects` springs change how a thing looks: color, opacity, elevation. They
-//! never overshoot, so a color never flashes a wrong shade on the way. Their
-//! values are the same in both schemes.
+//! `effects` springs change how a thing looks: color, opacity, elevation. They never overshoot, so
+//! a color never flashes a wrong shade on the way. Their values are the same in both schemes.
 //!
 //! **Speed**
 //!
-//! `fast` for small components, `default` for most transitions, `slow` for
-//! large or full-screen movement.
+//! `fast` for small components, `default` for most transitions, `slow` for large or full-screen
+//! movement.
 //!
 //! **Scheme**
 //!
-//! [`Scheme::Standard`] is calm and utilitarian. [`Scheme::Expressive`]
-//! overshoots for bounce.
+//! [`Scheme::Standard`] is calm and utilitarian. [`Scheme::Expressive`] overshoots for bounce.
 
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
@@ -70,8 +69,14 @@ pub const SLOW_EFFECTS_EXPRESSIVE: EffectsModel = EffectsModel::new(1.0, 800.0);
 
 /// Selects a Material Design 3 motion scheme.
 ///
-/// **Note**: `Scheme::default()` follows the `expressive-defaults` feature: `Expressive` when
-/// enabled, `Standard` when not.
+#[cfg_attr(
+    feature = "expressive-defaults",
+    doc = "**Note**: `Scheme::default()` is [`Scheme::Expressive`], because the `expressive-defaults` feature is enabled."
+)]
+#[cfg_attr(
+    not(feature = "expressive-defaults"),
+    doc = "**Note**: `Scheme::default()` is [`Scheme::Standard`], because the `expressive-defaults` feature is disabled."
+)]
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Scheme {
     /// Overshoots the final value to add bounce.
@@ -225,6 +230,17 @@ fn solve(
     (target + x, v)
 }
 
+/// Clamps a spring parameter into `min..=f32::MAX`, so a negative or non-finite value cannot be
+/// built.
+///
+/// NaN fails the comparison and lands on the lower bound. The second pass then turns infinities
+/// into the upper bound.
+const fn clamp_parameter(value: f32, min: f32) -> f32 {
+    let value = if value >= min { value } else { min };
+
+    if value <= f32::MAX { value } else { f32::MAX }
+}
+
 /// A spring model with no damping constraint beyond `0.0`, so it may overshoot its target.
 ///
 /// Pass it to [`Spring::step`] or [`ValueSpring::step`] to animate a value.
@@ -237,19 +253,14 @@ pub struct SpatialModel {
 impl SpatialModel {
     /// Creates a model from a damping ratio and a stiffness.
     ///
-    /// `damping` is clamped into `0.0..=f32::MAX`, so a negative ratio or a non-finite value
-    /// cannot be built.
+    /// `damping` is clamped into `0.0..=f32::MAX` and `stiffness` into `0.0..=f32::MAX`, so a
+    /// negative ratio or a non-finite value cannot be built. A stiffness of `0.0` applies no force,
+    /// so the spring never moves.
     pub const fn new(damping: f32, stiffness: f32) -> Self {
-        // NaN fails the comparison and lands on the lower bound. The second pass then turns
-        // infinities into the upper bound.
-        let damping = if damping >= 0.0 { damping } else { 0.0 };
-        let damping = if damping <= f32::MAX {
-            damping
-        } else {
-            f32::MAX
-        };
-
-        Self { damping, stiffness }
+        Self {
+            damping: clamp_parameter(damping, 0.0),
+            stiffness: clamp_parameter(stiffness, 0.0),
+        }
     }
 
     /// Returns the damping ratio in use.
@@ -310,16 +321,13 @@ pub struct EffectsModel {
 impl EffectsModel {
     /// Creates a model from a damping ratio and a stiffness.
     ///
-    /// `damping` is clamped into `1.0..=f32::MAX`, so the model cannot be built to overshoot.
+    /// `damping` is clamped into `1.0..=f32::MAX` and `stiffness` into `0.0..=f32::MAX`, so the
+    /// model cannot be built to overshoot, and a non-finite value cannot be built at all.
     pub const fn new(damping: f32, stiffness: f32) -> Self {
-        let damping = if damping >= 1.0 { damping } else { 1.0 };
-        let damping = if damping <= f32::MAX {
-            damping
-        } else {
-            f32::MAX
-        };
-
-        Self { damping, stiffness }
+        Self {
+            damping: clamp_parameter(damping, 1.0),
+            stiffness: clamp_parameter(stiffness, 0.0),
+        }
     }
 
     /// Returns the damping ratio in use, always `1.0` or above.
@@ -391,10 +399,25 @@ impl Spring {
     const VELOCITY_EPSILON: f32 = 0.001;
 
     /// Starts the spring at position `0.0` with no velocity, using `now` as the first timestamp.
+    #[must_use]
     pub fn new(now: Instant) -> Self {
         Self {
             position: 0.0,
             velocity: 0.0,
+            time: now,
+        }
+    }
+
+    /// Starts the spring at position `0.0` already moving at `velocity`, using `now` as the first
+    /// timestamp.
+    ///
+    /// `velocity` is in units per second along the `0.0` to `1.0` range, so a gesture released at
+    /// speed hands its momentum to the spring instead of starting from rest.
+    #[must_use]
+    pub fn with_velocity(velocity: f32, now: Instant) -> Self {
+        Self {
+            position: 0.0,
+            velocity,
             time: now,
         }
     }
@@ -453,19 +476,42 @@ impl Spring {
 pub trait Interpolable {
     /// Returns the value `t` of the way from `self` to `other`, where `t` runs from `0.0` to `1.0`.
     fn interpolate(self, other: Self, t: f32) -> Self;
-}
 
-impl Interpolable for f32 {
-    fn interpolate(self, other: Self, t: f32) -> Self {
-        self * (1.0 - t) + other * t
+    /// Returns the signed distance from `self` to `other`, or `None` when the type has no
+    /// single axis to measure along.
+    ///
+    /// Springs simulate progress from `0.0` to `1.0`, so this distance converts between a
+    /// value's own speed and progress speed when the target changes or
+    /// [`ValueSpring::set_velocity`] supplies a speed. Multi-axis types such as colors
+    /// return `None` and start from rest on a retarget.
+    fn span_to(self, _other: Self) -> Option<f32>
+    where
+        Self: Sized,
+    {
+        None
     }
 }
 
-impl Interpolable for f64 {
-    fn interpolate(self, other: Self, t: f32) -> Self {
-        self * (1.0 - t as f64) + other * t as f64
-    }
+// Progress and span travel as `f32`, so wider floats convert through it.
+macro_rules! impl_interpolable_float {
+    ($($ty:ty),+ $(,)?) => {
+        $(
+            #[allow(clippy::unnecessary_cast)]
+            impl Interpolable for $ty {
+                fn interpolate(self, other: Self, t: f32) -> Self {
+                    let t = t as $ty;
+                    self * (1.0 - t) + other * t
+                }
+
+                fn span_to(self, other: Self) -> Option<f32> {
+                    Some((other - self) as f32)
+                }
+            }
+        )+
+    };
 }
+
+impl_interpolable_float!(f32, f64);
 
 #[cfg(feature = "iced")]
 mod iced {
@@ -483,6 +529,10 @@ mod iced {
     impl Interpolable for Radians {
         fn interpolate(self, other: Self, t: f32) -> Self {
             Radians(self.0 * (1.0 - t) + other.0 * t)
+        }
+
+        fn span_to(self, other: Self) -> Option<f32> {
+            Some(other.0 - self.0)
         }
     }
 
@@ -548,6 +598,9 @@ where
     /// Where the movement is heading.
     pub to: T,
     /// The spring driving the movement.
+    ///
+    /// Its `velocity` is in `0.0`-to-`1.0` progress units per second; use
+    /// [`set_velocity`](Self::set_velocity) to set it in value units instead.
     pub spring: Spring,
 }
 
@@ -580,16 +633,45 @@ where
 
     /// Aims the spring at `target`, starting from the current value.
     ///
+    /// Keeps the speed the value already has, rescaled to the new distance, so an interrupted
+    /// movement continues instead of stopping dead. Types with no single axis, such as colors,
+    /// have no distance to rescale against and start from rest.
+    ///
     /// Does nothing if `target` already matches, so redundant targets are free.
     pub fn set_target(&mut self, target: T, now: Instant) {
         if self.to == target {
             return;
         }
 
-        self.from = self.value();
+        let from = self.value();
+        let old_span = self.from.clone().span_to(self.to.clone());
+        let new_span = from.clone().span_to(target.clone());
+        let old_velocity = self.spring.velocity;
+
+        self.from = from;
         self.to = target;
 
         self.spring.reset(now);
+
+        if let (Some(old_span), Some(new_span)) = (old_span, new_span)
+            && new_span != 0.0
+        {
+            self.spring.velocity = old_velocity * old_span / new_span;
+        }
+    }
+
+    /// Sets how fast the value is moving, in value units per second, positive when the value
+    /// rises.
+    ///
+    /// Call it after [`set_target`](Self::set_target) to hand a released gesture its speed. Does
+    /// nothing when the type has no measurable span, where value speed has no spring to convert
+    /// to.
+    pub fn set_velocity(&mut self, velocity: f32) {
+        if let Some(span) = self.from.clone().span_to(self.to.clone())
+            && span != 0.0
+        {
+            self.spring.velocity = velocity / span;
+        }
     }
 
     /// Jumps to `value` and stops, discarding any motion in progress.
@@ -777,5 +859,83 @@ mod tests {
         assert_eq!(spring.position, 1.0);
         assert_eq!(spring.velocity, 0.0);
         assert!(mid_flight < spring.position);
+    }
+
+    #[test]
+    fn starting_with_velocity_beats_a_resting_start() {
+        let model = SpatialModel::new(0.6, 800.0);
+        let start = Instant::now();
+        let mut moving = Spring::with_velocity(2.0, start);
+        let mut resting = Spring::new(start);
+
+        moving.step(model, start + FRAME);
+        resting.step(model, start + FRAME);
+
+        assert!(moving.position > resting.position);
+    }
+
+    #[test]
+    fn retargeting_keeps_the_values_speed() {
+        let start = Instant::now();
+        let mut value = ValueSpring::new(0.0, start);
+        value.set_target(100.0, start);
+        value.set_velocity(50.0);
+
+        let speed_before = value.spring.velocity * value.from.span_to(value.to).unwrap();
+
+        value.set_target(300.0, start);
+
+        let speed_after = value.spring.velocity * value.from.span_to(value.to).unwrap();
+
+        assert_eq!(speed_before, 50.0);
+        assert!((speed_after - speed_before).abs() < 1e-4);
+    }
+
+    #[test]
+    fn set_velocity_converts_value_speed_into_spring_speed() {
+        let start = Instant::now();
+        let mut value = ValueSpring::new(0.0, start);
+        value.set_target(100.0, start);
+
+        value.set_velocity(50.0);
+
+        assert_eq!(value.spring.velocity, 0.5);
+    }
+
+    #[test]
+    fn retargeting_a_type_without_a_span_starts_from_rest() {
+        /// Two independent axes, so there is no single distance to measure along.
+        #[derive(Debug, Clone, Copy, PartialEq)]
+        struct Pair(f32, f32);
+
+        impl Interpolable for Pair {
+            fn interpolate(self, other: Self, t: f32) -> Self {
+                Pair(
+                    self.0 * (1.0 - t) + other.0 * t,
+                    self.1 * (1.0 - t) + other.1 * t,
+                )
+            }
+        }
+
+        let start = Instant::now();
+        let mut value = ValueSpring::new(Pair(0.0, 0.0), start);
+        value.set_target(Pair(100.0, 0.0), start);
+        value.spring.velocity = 0.5;
+        value.set_velocity(50.0);
+
+        value.set_target(Pair(100.0, 100.0), start);
+
+        assert_eq!(value.spring.velocity, 0.0);
+    }
+
+    #[test]
+    fn stiffness_is_clamped_like_damping() {
+        assert_eq!(SpatialModel::new(0.6, -100.0).stiffness(), 0.0);
+        assert_eq!(SpatialModel::new(0.6, f32::NAN).stiffness(), 0.0);
+        assert_eq!(SpatialModel::new(0.6, f32::INFINITY).stiffness(), f32::MAX);
+
+        assert_eq!(EffectsModel::new(1.0, -100.0).stiffness(), 0.0);
+        assert_eq!(EffectsModel::new(1.0, f32::NAN).stiffness(), 0.0);
+        assert_eq!(EffectsModel::new(1.0, f32::INFINITY).stiffness(), f32::MAX);
     }
 }
