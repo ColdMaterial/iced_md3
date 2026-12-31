@@ -225,6 +225,8 @@ pub fn draw_indicator<R: iced::advanced::Renderer>(
     progress: f32,
     color: Color,
 ) {
+    // Spatial springs overshoot, but the indicator's width and opacity must stay within bounds.
+    let progress = progress.clamp(0.0, 1.0);
     let width = progress * bounds.width;
     if width <= 0.0 {
         return;

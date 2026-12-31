@@ -73,6 +73,18 @@
 		}
 	</style>
 
+	<script type="module">
+		let webgpu = false;
+		if ("gpu" in navigator) {
+			try {
+				webgpu = (await navigator.gpu.requestAdapter()) !== null;
+			} catch {}
+		}
+		window.__icedWebGpuAvailable = webgpu;
+		if (!webgpu) {
+			document.getElementById("gpu-warning").hidden = false;
+		}
+	</script>
 	<link data-trunk rel="rust" href="../demos/showcase" data-bin="showcase" />
 </head>
 <body>
@@ -85,7 +97,6 @@
 
 	<script>
 		const status = document.getElementById("status");
-		const gpuWarning = document.getElementById("gpu-warning");
 
 		function showFailure(error) {
 			if (!status.isConnected) {
@@ -96,24 +107,6 @@
 			status.textContent = `Failed to start the showcase: ${error}`;
 			console.error(error);
 		}
-
-		async function warnIfNoWebGpu() {
-			if (!("gpu" in navigator)) {
-				gpuWarning.hidden = false;
-				return;
-			}
-
-			try {
-				const adapter = await navigator.gpu.requestAdapter();
-				if (!adapter) {
-					gpuWarning.hidden = false;
-				}
-			} catch {
-				gpuWarning.hidden = false;
-			}
-		}
-
-		warnIfNoWebGpu();
 
 		window.addEventListener("TrunkApplicationStarted", () => status.remove());
 		window.addEventListener("unhandledrejection", (event) => showFailure(event.reason));

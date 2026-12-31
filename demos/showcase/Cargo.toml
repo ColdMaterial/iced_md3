@@ -25,3 +25,7 @@ switch = { path = "../switch" }
 shapes_demo = { path = "../shapes" }
 select_demo = { path = "../select" }
 common = { path = "../common" }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+js-sys = "0.3.108"
+wasm-bindgen = "0.2.131"

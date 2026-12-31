@@ -3071,6 +3071,7 @@ dependencies = [
  "iced",
  "iced_m3",
  "inputs",
+ "js-sys",
  "menu_demo",
  "navbar_demo",
  "navrail",
@@ -3079,6 +3080,7 @@ dependencies = [
  "select_demo",
  "shapes_demo",
  "switch",
+ "wasm-bindgen",
 ]
 
 [[package]]

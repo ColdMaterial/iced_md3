@@ -597,7 +597,11 @@ mod iced {
     /// Oklab keeps perceived lightness even through strong hue shifts, so a blend between distant
     /// colors does not go gray in the middle.
     pub fn mix_colors(a: Color, b: Color, t: f32) -> Color {
-        let t = t.clamp(0.0, 1.0);
+        let t = if t.is_finite() {
+            t.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
 
         let a_alpha = a.a;
         let b_alpha = b.a;
@@ -619,7 +623,7 @@ mod iced {
             r: rgb.red.clamp(0.0, 1.0),
             g: rgb.green.clamp(0.0, 1.0),
             b: rgb.blue.clamp(0.0, 1.0),
-            a: a_alpha + (b_alpha - a_alpha) * t,
+            a: (a_alpha + (b_alpha - a_alpha) * t).clamp(0.0, 1.0),
         }
     }
 }

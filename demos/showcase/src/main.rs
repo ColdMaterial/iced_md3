@@ -239,7 +239,7 @@ impl State {
 }
 
 fn main() -> iced::Result {
-    iced::application(
+    let app = iced::application(
         || {
             (
                 State::default(),
@@ -258,6 +258,22 @@ fn main() -> iced::Result {
     )
     .title(APP_NAME)
     .default_font(Font::with_name("Noto Sans"))
-    .subscription(State::subscription)
-    .run()
+    .subscription(State::subscription);
+
+    // The WebGL backend used when WebGPU is unavailable cannot allocate MSAA targets.
+    let antialiasing = webgpu_available();
+    app.antialiasing(antialiasing).run()
+}
+
+#[cfg(target_arch = "wasm32")]
+fn webgpu_available() -> bool {
+    js_sys::Reflect::get(&js_sys::global(), &"__icedWebGpuAvailable".into())
+        .ok()
+        .and_then(|value| value.as_bool())
+        .unwrap_or(false)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn webgpu_available() -> bool {
+    true
 }
