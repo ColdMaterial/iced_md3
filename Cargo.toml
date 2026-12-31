@@ -16,6 +16,7 @@ motion_physics = { path = "motion_physics", features = [ "iced" ] }
 num-traits = "0.2.19"
 unicode-segmentation = "1.14.0"
 iced_md3_shapes = { path = "shapes", optional = true }
+iced_md3_theme = { path = "theme" }
 
 [features]
 default = [ "expressive-defaults", "shapes" ]
@@ -30,7 +31,7 @@ icons = []
 shapes = [ "dep:iced_md3_shapes" ]
 
 [workspace]
-members = ["demos/*", "motion_physics", "shapes"]
+members = ["demos/*", "motion_physics", "shapes", "theme"]
 
 [lints.clippy]
 too_many_arguments = "allow"

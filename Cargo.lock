@@ -1429,6 +1429,7 @@ version = "0.1.0"
 dependencies = [
  "iced",
  "iced_md3_shapes",
+ "iced_md3_theme",
  "iced_widget",
  "motion_physics",
  "num-traits",
@@ -1442,6 +1443,13 @@ dependencies = [
  "iced_widget",
  "motion_physics",
  "polymorpher",
+]
+
+[[package]]
+name = "iced_md3_theme"
+version = "0.1.0"
+dependencies = [
+ "iced_widget",
 ]
 
 [[package]]

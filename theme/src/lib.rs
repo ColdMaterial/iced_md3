@@ -1,17 +1,33 @@
+//! Material Design 3 color system for Iced.
+//!
+//! [`Theme`] holds light and dark [`Palette`] values and resolves the active one through [`Mode`].
+//! [`ColorScheme`] exposes semantic color roles to widgets, and [`Accent`] selects among the
+//! primary, secondary, and tertiary accents.
+//!
+//! [Color system](https://m3.material.io/styles/color/system)
+
+#![cfg_attr(docsrs, feature(doc_cfg))]
+#![deny(missing_docs)]
+
 #[cfg(test)]
 mod tests;
 
-use iced::{Color, color};
+use iced_widget::core::{Color, color};
 
+/// Selects one of the three Material color accents.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Accent {
+    /// Primary accent color role.
     #[default]
     Primary,
+    /// Secondary accent color role.
     Secondary,
+    /// Tertiary accent color role.
     Tertiary,
 }
 
 impl Accent {
+    /// Returns the accent color.
     pub fn color(&self, theme: &(impl ColorScheme + ?Sized)) -> Color {
         match self {
             Accent::Primary => theme.primary(),
@@ -20,6 +36,7 @@ impl Accent {
         }
     }
 
+    /// Returns the color used on top of the accent color.
     pub fn on_color(&self, theme: &(impl ColorScheme + ?Sized)) -> Color {
         match self {
             Accent::Primary => theme.on_primary(),
@@ -28,6 +45,7 @@ impl Accent {
         }
     }
 
+    /// Returns the accent container color.
     pub fn color_container(&self, theme: &(impl ColorScheme + ?Sized)) -> Color {
         match self {
             Accent::Primary => theme.primary_container(),
@@ -36,6 +54,7 @@ impl Accent {
         }
     }
 
+    /// Returns the color used on top of the accent container color.
     pub fn on_color_container(&self, theme: &(impl ColorScheme + ?Sized)) -> Color {
         match self {
             Accent::Primary => theme.on_primary_container(),
@@ -44,6 +63,7 @@ impl Accent {
         }
     }
 
+    /// Returns the accent color that stays the same across modes.
     pub fn color_fixed(&self, theme: &(impl ColorScheme + ?Sized)) -> Color {
         match self {
             Accent::Primary => theme.primary_fixed(),
@@ -52,6 +72,7 @@ impl Accent {
         }
     }
 
+    /// Returns the color used on top of the fixed accent color.
     pub fn on_color_fixed(&self, theme: &(impl ColorScheme + ?Sized)) -> Color {
         match self {
             Accent::Primary => theme.on_primary_fixed(),
@@ -60,6 +81,7 @@ impl Accent {
         }
     }
 
+    /// Returns the dimmer fixed accent color.
     pub fn color_fixed_dim(&self, theme: &(impl ColorScheme + ?Sized)) -> Color {
         match self {
             Accent::Primary => theme.primary_fixed_dim(),
@@ -68,6 +90,7 @@ impl Accent {
         }
     }
 
+    /// Returns the variant color used on top of fixed accent containers.
     pub fn on_color_fixed_variant(&self, theme: &(impl ColorScheme + ?Sized)) -> Color {
         match self {
             Accent::Primary => theme.on_primary_fixed_variant(),
@@ -77,120 +100,219 @@ impl Accent {
     }
 }
 
+/// Provides Material Design 3 semantic color roles.
 pub trait ColorScheme {
+    /// Primary accent color, used for the highest-emphasis actions.
     fn primary(&self) -> Color;
+    /// Color used on top of the primary accent color.
     fn on_primary(&self) -> Color;
+    /// Lower-emphasis container color for primary accents.
     fn primary_container(&self) -> Color;
+    /// Color used on top of the primary container color.
     fn on_primary_container(&self) -> Color;
+    /// Primary color that stays the same in light and dark modes.
     fn primary_fixed(&self) -> Color;
+    /// Color used on top of the fixed primary color.
     fn on_primary_fixed(&self) -> Color;
+    /// Dimmer variant of the fixed primary color for dark surfaces.
     fn primary_fixed_dim(&self) -> Color;
+    /// Variant color used on top of fixed primary containers.
     fn on_primary_fixed_variant(&self) -> Color;
+    /// Primary color for use on inverse surfaces.
     fn inverse_primary(&self) -> Color;
 
+    /// Secondary accent color, used for supporting actions.
     fn secondary(&self) -> Color;
+    /// Color used on top of the secondary accent color.
     fn on_secondary(&self) -> Color;
+    /// Lower-emphasis container color for secondary accents.
     fn secondary_container(&self) -> Color;
+    /// Color used on top of the secondary container color.
     fn on_secondary_container(&self) -> Color;
+    /// Secondary color that stays the same in light and dark modes.
     fn secondary_fixed(&self) -> Color;
+    /// Color used on top of the fixed secondary color.
     fn on_secondary_fixed(&self) -> Color;
+    /// Dimmer variant of the fixed secondary color for dark surfaces.
     fn secondary_fixed_dim(&self) -> Color;
+    /// Variant color used on top of fixed secondary containers.
     fn on_secondary_fixed_variant(&self) -> Color;
 
+    /// Tertiary accent color, used for contrasting accents.
     fn tertiary(&self) -> Color;
+    /// Color used on top of the tertiary accent color.
     fn on_tertiary(&self) -> Color;
+    /// Lower-emphasis container color for tertiary accents.
     fn tertiary_container(&self) -> Color;
+    /// Color used on top of the tertiary container color.
     fn on_tertiary_container(&self) -> Color;
+    /// Tertiary color that stays the same in light and dark modes.
     fn tertiary_fixed(&self) -> Color;
+    /// Color used on top of the fixed tertiary color.
     fn on_tertiary_fixed(&self) -> Color;
+    /// Dimmer variant of the fixed tertiary color for dark surfaces.
     fn tertiary_fixed_dim(&self) -> Color;
+    /// Variant color used on top of fixed tertiary containers.
     fn on_tertiary_fixed_variant(&self) -> Color;
 
+    /// Color indicating an error or destructive action.
     fn error(&self) -> Color;
+    /// Color used on top of the error color.
     fn on_error(&self) -> Color;
+    /// Container color for error messages and states.
     fn error_container(&self) -> Color;
+    /// Color used on top of the error container color.
     fn on_error_container(&self) -> Color;
 
+    /// Default background color for surfaces.
     fn surface(&self) -> Color;
+    /// Color used on top of the surface color.
     fn on_surface(&self) -> Color;
+    /// Subtle variant of the surface color.
     fn surface_variant(&self) -> Color;
+    /// Color used on top of the surface variant color.
     fn on_surface_variant(&self) -> Color;
+    /// Highest-emphasis surface container color.
     fn surface_container_highest(&self) -> Color;
+    /// High-emphasis surface container color.
     fn surface_container_high(&self) -> Color;
+    /// Default surface container color.
     fn surface_container(&self) -> Color;
+    /// Low-emphasis surface container color.
     fn surface_container_low(&self) -> Color;
+    /// Lowest-emphasis surface container color.
     fn surface_container_lowest(&self) -> Color;
+    /// Surface color for use on inverse surfaces.
     fn inverse_surface(&self) -> Color;
+    /// Color used on top of the inverse surface color.
     fn inverse_on_surface(&self) -> Color;
 
+    /// Background color behind surfaces.
     fn background(&self) -> Color;
+    /// Color used on top of the background color.
     fn on_background(&self) -> Color;
+    /// Bright surface color for high-contrast areas.
     fn surface_bright(&self) -> Color;
+    /// Dimmed surface color for low-contrast areas.
     fn surface_dim(&self) -> Color;
+    /// Color used for modal scrims.
     fn scrim(&self) -> Color;
+    /// Color used for shadows.
     fn shadow(&self) -> Color;
+    /// Color for outlines and borders.
     fn outline(&self) -> Color;
+    /// Subtle color for decorative outlines and dividers.
     fn outline_variant(&self) -> Color;
 }
 
+/// Concrete color values for a Material theme in one mode.
 #[derive(Debug, Clone, Copy)]
 pub struct Palette {
+    /// Primary accent color, used for the highest-emphasis actions.
     pub primary: Color,
+    /// Color used on top of the primary accent color.
     pub on_primary: Color,
+    /// Lower-emphasis container color for primary accents.
     pub primary_container: Color,
+    /// Color used on top of the primary container color.
     pub on_primary_container: Color,
+    /// Primary color that stays the same in light and dark modes.
     pub primary_fixed: Color,
+    /// Color used on top of the fixed primary color.
     pub on_primary_fixed: Color,
+    /// Dimmer variant of the fixed primary color for dark surfaces.
     pub primary_fixed_dim: Color,
+    /// Variant color used on top of fixed primary containers.
     pub on_primary_fixed_variant: Color,
+    /// Primary color for use on inverse surfaces.
     pub inverse_primary: Color,
 
+    /// Secondary accent color, used for supporting actions.
     pub secondary: Color,
+    /// Color used on top of the secondary accent color.
     pub on_secondary: Color,
+    /// Lower-emphasis container color for secondary accents.
     pub secondary_container: Color,
+    /// Color used on top of the secondary container color.
     pub on_secondary_container: Color,
+    /// Secondary color that stays the same in light and dark modes.
     pub secondary_fixed: Color,
+    /// Color used on top of the fixed secondary color.
     pub on_secondary_fixed: Color,
+    /// Dimmer variant of the fixed secondary color for dark surfaces.
     pub secondary_fixed_dim: Color,
+    /// Variant color used on top of fixed secondary containers.
     pub on_secondary_fixed_variant: Color,
 
+    /// Tertiary accent color, used for contrasting accents.
     pub tertiary: Color,
+    /// Color used on top of the tertiary accent color.
     pub on_tertiary: Color,
+    /// Lower-emphasis container color for tertiary accents.
     pub tertiary_container: Color,
+    /// Color used on top of the tertiary container color.
     pub on_tertiary_container: Color,
+    /// Tertiary color that stays the same in light and dark modes.
     pub tertiary_fixed: Color,
+    /// Color used on top of the fixed tertiary color.
     pub on_tertiary_fixed: Color,
+    /// Dimmer variant of the fixed tertiary color for dark surfaces.
     pub tertiary_fixed_dim: Color,
+    /// Variant color used on top of fixed tertiary containers.
     pub on_tertiary_fixed_variant: Color,
 
+    /// Color indicating an error or destructive action.
     pub error: Color,
+    /// Color used on top of the error color.
     pub on_error: Color,
+    /// Container color for error messages and states.
     pub error_container: Color,
+    /// Color used on top of the error container color.
     pub on_error_container: Color,
 
+    /// Default background color for surfaces.
     pub surface: Color,
+    /// Color used on top of the surface color.
     pub on_surface: Color,
+    /// Subtle variant of the surface color.
     pub surface_variant: Color,
+    /// Color used on top of the surface variant color.
     pub on_surface_variant: Color,
+    /// Highest-emphasis surface container color.
     pub surface_container_highest: Color,
+    /// High-emphasis surface container color.
     pub surface_container_high: Color,
+    /// Default surface container color.
     pub surface_container: Color,
+    /// Low-emphasis surface container color.
     pub surface_container_low: Color,
+    /// Lowest-emphasis surface container color.
     pub surface_container_lowest: Color,
+    /// Surface color for use on inverse surfaces.
     pub inverse_surface: Color,
+    /// Color used on top of the inverse surface color.
     pub inverse_on_surface: Color,
+    /// Background color behind surfaces.
     pub background: Color,
+    /// Color used on top of the background color.
     pub on_background: Color,
+    /// Bright surface color for high-contrast areas.
     pub surface_bright: Color,
+    /// Dimmed surface color for low-contrast areas.
     pub surface_dim: Color,
+    /// Color used for modal scrims.
     pub scrim: Color,
+    /// Color used for shadows.
     pub shadow: Color,
 
+    /// Color for outlines and borders.
     pub outline: Color,
+    /// Subtle color for decorative outlines and dividers.
     pub outline_variant: Color,
 }
 
 impl Palette {
+    /// Returns the default Material dark color palette.
     pub const fn default_dark() -> Self {
         Self {
             primary: color!(0xD0BCFF),
@@ -249,6 +371,7 @@ impl Palette {
         }
     }
 
+    /// Returns the default Material light color palette.
     pub const fn default_light() -> Self {
         Self {
             primary: color!(0x6750A4),
@@ -375,19 +498,25 @@ impl_color_scheme! {
     outline_variant,
 }
 
+/// Theme mode preference.
 #[derive(Default, Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Mode {
+    /// Follow the system preference.
     #[default]
     System,
+    /// Always use the light palette.
     Light,
+    /// Always use the dark palette.
     Dark,
 }
 
 impl Mode {
+    /// Returns `true` when the mode follows the system preference.
     pub fn is_system(self) -> bool {
         matches!(self, Self::System)
     }
 
+    /// Resolves this preference against the current system mode.
     pub fn resolve(self, system: Mode) -> Mode {
         match (self, system) {
             (Mode::System, Mode::Dark) => Mode::Dark,
@@ -397,25 +526,31 @@ impl Mode {
     }
 }
 
-impl From<iced::theme::Mode> for Mode {
-    fn from(value: iced::theme::Mode) -> Self {
+impl From<iced_widget::core::theme::Mode> for Mode {
+    fn from(value: iced_widget::core::theme::Mode) -> Self {
         match value {
-            iced::theme::Mode::None => Self::System,
-            iced::theme::Mode::Light => Self::Light,
-            iced::theme::Mode::Dark => Self::Dark,
+            iced_widget::core::theme::Mode::None => Self::System,
+            iced_widget::core::theme::Mode::Light => Self::Light,
+            iced_widget::core::theme::Mode::Dark => Self::Dark,
         }
     }
 }
 
+/// Complete Material theme with palettes for both light and dark modes.
 #[derive(Debug, Clone, Copy)]
 pub struct Theme {
+    /// Palette used when the resolved mode is dark.
     pub dark: Palette,
+    /// Palette used when the resolved mode is light.
     pub light: Palette,
+    /// Selected mode preference.
     pub mode: Mode,
+    /// Current system mode, used when `mode` is [`Mode::System`].
     pub system_mode: Mode,
 }
 
 impl Theme {
+    /// Returns the palette for the resolved mode.
     pub fn current(&self) -> &Palette {
         match self.resolved_mode() {
             Mode::Light | Mode::System => &self.light,
@@ -423,10 +558,12 @@ impl Theme {
         }
     }
 
+    /// Returns the mode after applying the system preference.
     pub fn resolved_mode(&self) -> Mode {
         self.mode.resolve(self.system_mode)
     }
 
+    /// Creates a theme with the default palettes for the given mode preference.
     pub fn default(mode: Mode) -> Self {
         Self {
             dark: Palette::default_dark(),
@@ -442,29 +579,35 @@ impl iced_widget::scrollable::Catalog for Theme {
 
     fn default<'a>() -> Self::Class<'a> {
         Box::new(|_theme, _status| iced_widget::scrollable::Style {
-            container: iced::widget::container::Style::default(),
+            container: iced_widget::container::Style::default(),
             vertical_rail: iced_widget::scrollable::Rail {
                 background: None,
-                border: iced::Border::default(),
+                border: iced_widget::core::Border::default(),
                 scroller: iced_widget::scrollable::Scroller {
-                    background: iced::Background::Color(iced::Color::TRANSPARENT),
-                    border: iced::Border::default(),
+                    background: iced_widget::core::Background::Color(
+                        iced_widget::core::Color::TRANSPARENT,
+                    ),
+                    border: iced_widget::core::Border::default(),
                 },
             },
             horizontal_rail: iced_widget::scrollable::Rail {
                 background: None,
-                border: iced::Border::default(),
+                border: iced_widget::core::Border::default(),
                 scroller: iced_widget::scrollable::Scroller {
-                    background: iced::Background::Color(iced::Color::TRANSPARENT),
-                    border: iced::Border::default(),
+                    background: iced_widget::core::Background::Color(
+                        iced_widget::core::Color::TRANSPARENT,
+                    ),
+                    border: iced_widget::core::Border::default(),
                 },
             },
             gap: None,
             auto_scroll: iced_widget::scrollable::AutoScroll {
-                background: iced::Background::Color(iced::Color::TRANSPARENT),
-                border: iced::Border::default(),
-                shadow: iced::Shadow::default(),
-                icon: iced::Color::TRANSPARENT,
+                background: iced_widget::core::Background::Color(
+                    iced_widget::core::Color::TRANSPARENT,
+                ),
+                border: iced_widget::core::Border::default(),
+                shadow: iced_widget::core::Shadow::default(),
+                icon: iced_widget::core::Color::TRANSPARENT,
             },
         })
     }

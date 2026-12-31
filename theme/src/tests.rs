@@ -1,4 +1,4 @@
-use crate::theme::{ColorScheme, Mode, Palette, Theme};
+use crate::{ColorScheme, Mode, Palette, Theme};
 
 #[test]
 fn default_theme_works() {

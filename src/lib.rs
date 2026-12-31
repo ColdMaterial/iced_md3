@@ -7,5 +7,5 @@ pub mod animation;
 
 pub mod spacing;
 pub mod style;
-pub mod theme;
+pub use iced_md3_theme as theme;
 pub mod widget;
