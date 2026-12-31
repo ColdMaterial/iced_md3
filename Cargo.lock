@@ -3045,7 +3045,6 @@ dependencies = [
  "fonts",
  "iced",
  "iced_m3",
- "iced_md3_shapes",
 ]
 
 [[package]]

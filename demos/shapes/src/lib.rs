@@ -2,13 +2,13 @@ use iced::{
     Alignment, Element, Length,
     widget::{center, column, row, text},
 };
+use iced_m3::widget::shapes::{MaterialShape, OvershootMargin, Style};
 use iced_m3::{
     animation::motion,
     spacing::SPACE_150,
     theme::{ColorScheme, Theme},
     widget::{Action, card},
 };
-use iced_md3_shapes::{MaterialShape, OvershootMargin, Style};
 
 #[derive(Clone, Debug)]
 pub enum Message {
@@ -134,8 +134,8 @@ impl Shape {
         }
     }
 
-    pub fn to_rounded_polygon(self) -> iced_md3_shapes::polymorpher::RoundedPolygon {
-        use iced_md3_shapes::polymorpher::shapes;
+    pub fn to_rounded_polygon(self) -> iced_m3::widget::shapes::polymorpher::RoundedPolygon {
+        use iced_m3::widget::shapes::polymorpher::shapes;
 
         match self {
             Self::Circle => shapes::circle(None),
@@ -177,7 +177,7 @@ impl Shape {
     }
 }
 
-impl From<Shape> for iced_md3_shapes::polymorpher::RoundedPolygon {
+impl From<Shape> for iced_m3::widget::shapes::polymorpher::RoundedPolygon {
     fn from(shape: Shape) -> Self {
         shape.to_rounded_polygon()
     }

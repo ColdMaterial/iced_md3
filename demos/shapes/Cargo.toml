@@ -6,6 +6,5 @@ edition = "2024"
 [dependencies]
 iced = "0.14.0"
 iced_m3 = { path = "../../" }
-iced_md3_shapes = { path = "../../shapes" }
 fonts = { path = "../fonts" }
 common = { path = "../common" }

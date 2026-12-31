@@ -22,6 +22,8 @@ pub mod progress_bar;
 pub mod radio;
 pub(crate) mod ripple;
 pub mod scrollable;
+#[cfg(feature = "shapes")]
+pub use iced_md3_shapes as shapes;
 pub mod select;
 pub mod slider;
 pub mod switch;
