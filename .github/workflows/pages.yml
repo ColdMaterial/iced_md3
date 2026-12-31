@@ -59,7 +59,7 @@ jobs:
         run: trunk build --release
 
       - name: Generate rustdoc documentation
-        run: cargo +nightly doc --no-deps -p iced_m3 --all-features
+        run: cargo +nightly doc --no-deps -p iced_m3 -p iced_md3_shapes -p iced_md3_theme -p motion_physics --all-features
 
       - name: Assemble the site
         run: |

@@ -1,11 +1,11 @@
 doc-no-all-features:
-	RUSTDOCFLAGS="--cfg docsrs" cargo +nightly doc --no-deps -p iced_m3
+	RUSTDOCFLAGS="--cfg docsrs" cargo +nightly doc --no-deps -p iced_m3 -p iced_md3_shapes -p iced_md3_theme -p motion_physics
 
 doc:
-	RUSTDOCFLAGS="--cfg docsrs" cargo +nightly doc --no-deps -p iced_m3 --all-features
+	RUSTDOCFLAGS="--cfg docsrs" cargo +nightly doc --no-deps -p iced_m3 -p iced_md3_shapes -p iced_md3_theme -p motion_physics --all-features
 
 open-doc:
-	RUSTDOCFLAGS="--cfg docsrs" cargo +nightly doc --no-deps -p iced_m3 --all-features --open
+	RUSTDOCFLAGS="--cfg docsrs" cargo +nightly doc --no-deps -p iced_m3 -p iced_md3_shapes -p iced_md3_theme -p motion_physics --all-features --open
 
 fmt:
 	cargo fmt --workspace
