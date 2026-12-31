@@ -1,0 +1,13 @@
+[build]
+target = "site/index.html"
+dist = "publish"
+release = true
+public_url = "./"
+
+[serve]
+addresses = [ "127.0.0.1" ]
+port = 8000
+open = true
+
+[watch]
+watch = [ "src", "demos", "site", "resources" ]
