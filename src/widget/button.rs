@@ -26,10 +26,7 @@ use crate::{
     widget::{
         self, Action,
         hybrid_icon::Icon,
-        internal::{
-            interaction::{self, PressUpdate},
-            motion::sync_style_spring,
-        },
+        internal::interaction::{self, PressUpdate},
         ripple::Ripple,
     },
 };
@@ -710,10 +707,6 @@ impl<'a> Content<'a> {
     }
 }
 
-// TODO: Optional animation when the style changes (not the state style). This is useful for buttons
-// that should display theme change animations, which are disabled by default. This works by
-// checking whether the `Style` on the button and its last style in `State` different, in which case
-// the animation is reset. Users should be able to disable this behavior.
 /// Buttons prompt most actions in a UI
 pub struct Button<'a, Message, Renderer = iced::Renderer>
 where
@@ -732,7 +725,6 @@ where
 
     // Cache
     is_hovered: bool,
-    style_change_checked: bool,
     icon_paragraph: super::internal::text::CachedParagraph<Renderer::Font, Renderer::Paragraph>,
     label_paragraph: super::internal::text::CachedParagraph<Renderer::Font, Renderer::Paragraph>,
 }
@@ -758,7 +750,6 @@ where
             is_hovered: false,
             icon_paragraph: super::internal::text::CachedParagraph::default(),
             label_paragraph: super::internal::text::CachedParagraph::default(),
-            style_change_checked: false,
         }
     }
 
@@ -856,7 +847,6 @@ struct State {
     style_spring: ValueSpring<StateStyle>,
     ripple: Ripple,
     corner_radius_spring: Option<ValueSpring<Radius>>,
-    last_style: Style,
 }
 
 impl<'a, Message, Theme, Renderer> Widget<Message, Theme, Renderer>
@@ -881,7 +871,6 @@ where
             style_spring: ValueSpring::new(*style, now),
             ripple: Ripple::new(),
             corner_radius_spring: None,
-            last_style: self.style,
         };
 
         tree::State::new(state)
@@ -1073,14 +1062,7 @@ where
         let now = Instant::now();
 
         let style = *self.style.state_style(self.is_disabled(), self.selected);
-        sync_style_spring(
-            &mut state.style_spring,
-            &mut self.style_change_checked,
-            &mut state.last_style,
-            self.style,
-            style,
-            now,
-        );
+        state.style_spring.set_target(style, now);
 
         let corner_radius = self.size.corner_radius.radius(
             state.is_pressed && self.is_hovered,

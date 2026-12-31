@@ -31,7 +31,6 @@ use crate::{
         hybrid_icon::Icon,
         internal::{
             interaction::{self, PressUpdate},
-            motion::sync_style_spring,
             placement,
         },
         ripple::Ripple,
@@ -107,9 +106,6 @@ where
     spatial_spring: Option<SpatialModel>,
     effects_spring: Option<EffectsModel>,
     items: Vec<Element<'a, Message, Theme, Renderer>>,
-
-    // Cache
-    style_checked: bool,
 }
 
 impl<'a, Message, Theme, Renderer> FABMenu<'a, Message, Theme, Renderer>
@@ -167,8 +163,6 @@ where
             style,
             spatial_spring: None,
             effects_spring: None,
-
-            style_checked: false,
         }
     }
 
@@ -224,7 +218,6 @@ struct State {
     presented_progress: f32,
     items_ready: bool,
     ripple: Ripple,
-    last_style: Style,
 }
 
 impl State {
@@ -266,7 +259,6 @@ where
             presented_progress: 0.0,
             items_ready: false,
             ripple: Ripple::new(),
-            last_style: self.style,
         };
 
         tree::State::new(state)
@@ -389,14 +381,7 @@ where
             ),
         };
 
-        sync_style_spring(
-            &mut state.style_spring,
-            &mut self.style_checked,
-            &mut state.last_style,
-            self.style,
-            style,
-            now,
-        );
+        state.style_spring.set_target(style, now);
         state.corner_radius_spring.set_target(corner_radius, now);
         state.icon_rotation_spring.set_target(icon_rotation, now);
         state

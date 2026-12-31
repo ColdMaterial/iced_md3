@@ -22,7 +22,7 @@ use crate::{
     theme::ColorScheme,
     widget::{
         common_icons,
-        internal::{geometry::expanded_bounds, motion::sync_style_spring},
+        internal::geometry::expanded_bounds,
         ripple::{Ripple, state_layer_overlay},
     },
 };
@@ -158,7 +158,6 @@ where
     spatial_spring: Option<SpatialModel>,
 
     // Cache
-    style_checked: bool,
     renderer: PhantomData<fn() -> (Theme, Renderer)>,
 }
 
@@ -175,7 +174,6 @@ where
             on_toggle: None,
             effects_spring: None,
             spatial_spring: None,
-            style_checked: false,
             renderer: PhantomData,
         }
     }
@@ -254,7 +252,6 @@ struct State {
     press_x: Option<f32>,
     drag_position: Option<f32>,
     awaiting_toggle: Option<bool>,
-    last_style: Style,
     ripple: Ripple,
     icon_rotation_spring: ValueSpring<Radians>,
     icon_opacity_spring: ValueSpring<f32>,
@@ -299,7 +296,6 @@ where
             handle_position_spring: ValueSpring::new(handle_position, now),
             handle_size_spring: ValueSpring::new(handle_size, now),
             drag_offset: 0.0,
-            last_style: self.style,
         };
 
         iced::advanced::widget::tree::State::new(state)
@@ -471,16 +467,7 @@ where
                 .interpolate(*self.style.state(true, self.on_toggle.is_some()), progress),
             None => *self.style.state(visual_selected, self.on_toggle.is_some()),
         };
-        if sync_style_spring(
-            &mut state.style_spring,
-            &mut self.style_checked,
-            &mut state.last_style,
-            self.style,
-            style,
-            now,
-        ) {
-            shell.request_redraw();
-        }
+        state.style_spring.set_target(style, now);
 
         state
             .handle_size_spring

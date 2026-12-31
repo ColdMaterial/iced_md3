@@ -321,22 +321,6 @@ impl Interpolable for Style {
     }
 }
 
-/// Animates the style spring, or jumps straight to the new style when it
-/// changed (e.g. on a theme switch).
-fn transition_style(
-    spring: &mut ValueSpring<Style>,
-    last: &mut Style,
-    target: Style,
-    now: Instant,
-) {
-    if *last != target {
-        *last = target;
-        spring.reset(target, now);
-    } else {
-        spring.set_target(target, now);
-    }
-}
-
 /// Animates a handle spring to `target` and requests the next frame.
 fn animate_handle_spring<Message>(
     spring: &mut ValueSpring<f32>,
@@ -400,8 +384,6 @@ struct CommonState {
 
     focus_ring_spring: ValueSpring<f32>,
     style_spring: ValueSpring<Style>,
-
-    last_style: Style,
 }
 
 impl CommonState {
@@ -413,7 +395,6 @@ impl CommonState {
             keyboard_badge_started_at: None,
             focus_ring_spring: ValueSpring::new(0.0, now),
             style_spring: ValueSpring::new(style, now),
-            last_style: style,
         }
     }
 
@@ -849,12 +830,7 @@ where
         } else {
             self.style.disabled()
         };
-        transition_style(
-            &mut state.common.style_spring,
-            &mut state.common.last_style,
-            resolved_style,
-            now,
-        );
+        state.common.style_spring.set_target(resolved_style, now);
 
         // Sync the handle position spring with the current value, unless a
         // continuous drag is chasing the cursor (the chase owns the spring).

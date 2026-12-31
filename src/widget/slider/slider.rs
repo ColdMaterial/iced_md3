@@ -659,12 +659,7 @@ where
         } else {
             self.style.disabled()
         };
-        transition_style(
-            &mut state.common.style_spring,
-            &mut state.common.last_style,
-            resolved_style,
-            now,
-        );
+        state.common.style_spring.set_target(resolved_style, now);
 
         let lower_target = value_factor(self.lower, &self.range);
         let upper_target = value_factor(self.upper, &self.range);

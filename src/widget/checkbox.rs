@@ -20,7 +20,7 @@ use crate::{
     style::{StateLayer, crossfade_color},
     theme::ColorScheme,
     widget::{
-        internal::{geometry::centered_square, interaction, motion::sync_style_spring},
+        internal::{geometry::centered_square, interaction},
         ripple::Ripple,
     },
 };
@@ -236,7 +236,6 @@ where
     on_toggle: Option<Message>,
     effects_spring: Option<EffectsModel>,
     spatial_spring: Option<SpatialModel>,
-    style_checked: bool,
 }
 
 impl<Message> Checkbox<Message>
@@ -250,7 +249,6 @@ where
             on_toggle: None,
             effects_spring: None,
             spatial_spring: None,
-            style_checked: false,
         }
     }
 
@@ -297,7 +295,6 @@ struct State {
     check: ValueSpring<f32>,
     morph: ValueSpring<f32>,
     style_spring: ValueSpring<StateStyle>,
-    last_style: Style,
 }
 
 impl<Message, Theme, Renderer> Widget<Message, Theme, Renderer> for Checkbox<Message>
@@ -325,7 +322,6 @@ where
             check: ValueSpring::new(check, now),
             morph: ValueSpring::new(morph, now),
             style_spring: ValueSpring::new(target_style, now),
-            last_style: self.style,
         };
 
         iced::advanced::widget::tree::State::new(state)
@@ -485,16 +481,7 @@ where
 
         let target_style = *self.style.state(self.value, enabled);
 
-        if sync_style_spring(
-            &mut state.style_spring,
-            &mut self.style_checked,
-            &mut state.last_style,
-            self.style,
-            target_style,
-            now,
-        ) {
-            shell.request_redraw();
-        }
+        state.style_spring.set_target(target_style, now);
 
         state
             .check
