@@ -3,6 +3,7 @@ name = "iced_m3"
 version = "0.1.0"
 edition = "2024"
 license = "MIT"
+repository = "https://github.com/ColdMaterial/iced_md3"
 
 [package.metadata.docs.rs]
 rustdoc-args = [ "--cfg", "docsrs" ]
@@ -14,7 +15,7 @@ iced_widget = { version = "0.14.2", features = [ "svg" ] }
 num-traits = "0.2.19"
 palette = "0.7.7"
 polymorpher = { version = "0.1.4", optional = true }
-unicode-segmentation = "1.13.3"
+unicode-segmentation = "1.14.0"
 
 [features]
 default = [ "expressive-defaults", "shapes" ]
@@ -23,6 +24,8 @@ advanced = []
 pub-internal-const = []
 # Makes the default motion scheme expressive
 expressive-defaults = []
+# Re-exports the library's built-in SVG icons
+icons = []
 # Material Shapes - requires a dependency so it's optional
 shapes = [ "dep:polymorpher", "iced/canvas" ]
 

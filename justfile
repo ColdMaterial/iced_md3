@@ -32,5 +32,11 @@ check:
 	just doc
 	just deny
 
+wasm:
+	trunk build --release
+
+serve-site:
+	trunk serve
+
 loc:
 	cloc src/
