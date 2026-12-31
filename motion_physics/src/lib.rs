@@ -39,7 +39,41 @@
 
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
-use std::time::Instant;
+/// A timestamp that springs can measure elapsed time from.
+///
+/// Implement this for your own timestamp type to run springs on it. `std::time::Instant` is
+/// implemented by default, and the `iced` feature also implements it for `iced_core::time::Instant`
+/// on targets where that is a distinct type (such as `wasm32-unknown-unknown`).
+pub trait Timestamp: Copy {
+    /// Returns the time elapsed from `earlier` to `self`, in seconds.
+    fn seconds_since(self, earlier: Self) -> f32;
+}
+
+impl Timestamp for std::time::Instant {
+    fn seconds_since(self, earlier: Self) -> f32 {
+        self.saturating_duration_since(earlier).as_secs_f32()
+    }
+}
+
+#[cfg(all(feature = "iced", all(target_family = "wasm", target_os = "unknown")))]
+impl Timestamp for iced_core::time::Instant {
+    fn seconds_since(self, earlier: Self) -> f32 {
+        self.saturating_duration_since(earlier).as_secs_f32()
+    }
+}
+
+/// The timestamp type used when a caller does not pick one.
+///
+/// With the `iced` feature this is `iced_core::time::Instant`, so springs line up with the
+/// timestamps widgets already receive. Without it, this is `std::time::Instant`.
+#[cfg(feature = "iced")]
+pub type DefaultInstant = iced_core::time::Instant;
+/// The timestamp type used when a caller does not pick one.
+///
+/// With the `iced` feature this is `iced_core::time::Instant`, so springs line up with the
+/// timestamps widgets already receive. Without it, this is `std::time::Instant`.
+#[cfg(not(feature = "iced"))]
+pub type DefaultInstant = std::time::Instant;
 
 /// Spatial spring for small, fast movement. Settles without visible bounce.
 pub const FAST_SPATIAL_STANDARD: SpatialModel = SpatialModel::new(0.9, 1400.0);
@@ -384,23 +418,23 @@ impl SpringModel for NoSpring {
 /// Position is normalized, so scale it against your own start and target values. Call
 /// [`step`](Self::step) once per frame.
 #[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
-pub struct Spring {
+pub struct Spring<T = DefaultInstant> {
     /// Current position along the `0.0` to `1.0` range.
     pub position: f32,
     /// Current rate of change, in units per second.
     pub velocity: f32,
     /// When [`step`](Self::step) last ran.
-    pub time: Instant,
+    pub time: T,
 }
 
-impl Spring {
+impl<T: Timestamp> Spring<T> {
     const TARGET: f32 = 1.0;
     const POSITION_EPSILON: f32 = 0.001;
     const VELOCITY_EPSILON: f32 = 0.001;
 
     /// Starts the spring at position `0.0` with no velocity, using `now` as the first timestamp.
     #[must_use]
-    pub fn new(now: Instant) -> Self {
+    pub fn new(now: T) -> Self {
         Self {
             position: 0.0,
             velocity: 0.0,
@@ -414,7 +448,7 @@ impl Spring {
     /// `velocity` is in units per second along the `0.0` to `1.0` range, so a gesture released at
     /// speed hands its momentum to the spring instead of starting from rest.
     #[must_use]
-    pub fn with_velocity(velocity: f32, now: Instant) -> Self {
+    pub fn with_velocity(velocity: f32, now: T) -> Self {
         Self {
             position: 0.0,
             velocity,
@@ -423,7 +457,7 @@ impl Spring {
     }
 
     /// Returns the spring to its starting position and zeroes its velocity.
-    pub fn reset(&mut self, now: Instant) {
+    pub fn reset(&mut self, now: T) {
         self.position = 0.0;
         self.velocity = 0.0;
         self.time = now;
@@ -436,8 +470,8 @@ impl Spring {
     ///
     /// Does nothing once the spring is at rest, so the caller can keep stepping
     /// every frame without checking first.
-    pub fn step(&mut self, model: impl SpringModel, now: Instant) {
-        let delta_time = now.duration_since(self.time).as_secs_f32();
+    pub fn step(&mut self, model: impl SpringModel, now: T) {
+        let delta_time = now.seconds_since(self.time);
         self.time = now;
 
         if self.is_at_rest() {
@@ -599,9 +633,10 @@ pub use iced::*;
 /// the spring picks up from where it is instead of restarting, so motion stays continuous through a
 /// retarget.
 #[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
-pub struct ValueSpring<T>
+pub struct ValueSpring<T, I = DefaultInstant>
 where
     T: Interpolable + Clone + PartialEq,
+    I: Timestamp,
 {
     /// Where the current movement started.
     pub from: T,
@@ -611,15 +646,16 @@ where
     ///
     /// Its `velocity` is in `0.0`-to-`1.0` progress units per second; use
     /// [`set_velocity`](Self::set_velocity) to set it in value units instead.
-    pub spring: Spring,
+    pub spring: Spring<I>,
 }
 
-impl<T> ValueSpring<T>
+impl<T, I> ValueSpring<T, I>
 where
     T: Interpolable + Clone + PartialEq,
+    I: Timestamp,
 {
     /// Starts the value at `initial_value`, with `now` as the first timestamp.
-    pub fn new(initial_value: T, now: Instant) -> Self {
+    pub fn new(initial_value: T, now: I) -> Self {
         Self {
             from: initial_value.clone(),
             to: initial_value,
@@ -637,7 +673,7 @@ where
     }
 
     /// Advances the spring by the time elapsed since the last call, under `model`.
-    pub fn step(&mut self, model: impl SpringModel, now: Instant) {
+    pub fn step(&mut self, model: impl SpringModel, now: I) {
         self.spring.step(model, now);
     }
 
@@ -648,7 +684,7 @@ where
     /// have no distance to rescale against and start from rest.
     ///
     /// Does nothing if `target` already matches, so redundant targets are free.
-    pub fn set_target(&mut self, target: T, now: Instant) {
+    pub fn set_target(&mut self, target: T, now: I) {
         if self.to == target {
             return;
         }
@@ -685,7 +721,7 @@ where
     }
 
     /// Jumps to `value` and stops, discarding any motion in progress.
-    pub fn reset(&mut self, value: T, now: Instant) {
+    pub fn reset(&mut self, value: T, now: I) {
         self.from = value.clone();
         self.to = value;
 
@@ -702,9 +738,9 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::time::Duration;
+    use std::time::{Duration, Instant};
 
-    type Sim = Spring;
+    type Sim = Spring<Instant>;
 
     const FRAME: Duration = Duration::from_millis(16);
 
