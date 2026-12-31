@@ -217,6 +217,7 @@ struct State {
     expansion_spring: ValueSpring<f32>,
     presented_progress: f32,
     items_ready: bool,
+    item_trees: Option<Vec<Tree>>,
     ripple: Ripple,
 }
 
@@ -258,6 +259,7 @@ where
             expansion_spring: ValueSpring::new(0.0, now),
             presented_progress: 0.0,
             items_ready: false,
+            item_trees: None,
             ripple: Ripple::new(),
         };
 
@@ -274,12 +276,10 @@ where
     }
 
     fn children(&self) -> Vec<Tree> {
-        self.items.iter().map(Tree::new).collect()
+        Vec::new()
     }
 
-    fn diff(&self, tree: &mut Tree) {
-        tree.diff_children(&self.items);
-    }
+    fn diff(&self, _tree: &mut Tree) {}
 
     fn layout(
         &mut self,
@@ -433,31 +433,37 @@ where
         _viewport: &Rectangle,
         translation: Vector,
     ) -> Option<iced::advanced::overlay::Element<'b, Message, Theme, Renderer>> {
-        let (is_expanded, is_animating) = {
-            let state = tree.state.downcast_ref::<State>();
-            (state.is_expanded, state.presented_progress > 0.0)
-        };
+        {
+            let state = tree.state.downcast_mut::<State>();
+            let is_expanded = state.is_expanded;
+            let is_animating = state.presented_progress > 0.0;
+
+            if !is_expanded && !is_animating {
+                state.item_trees = None;
+                return None;
+            }
+
+            let item_trees = state.item_trees.get_or_insert_with(Vec::new);
+            item_trees.truncate(self.items.len());
+
+            for (item_tree, item) in item_trees.iter_mut().zip(self.items.iter_mut()) {
+                item_tree.diff(item.as_widget());
+            }
+
+            for item in &self.items[item_trees.len()..] {
+                item_trees.push(Tree::new(item.as_widget()));
+            }
+        }
 
         let mut base_bounds = layout.bounds();
         base_bounds.x += translation.x;
         base_bounds.y += translation.y;
 
-        let mut children: Vec<iced::advanced::overlay::Element<'b, Message, Theme, Renderer>> =
-            Vec::new();
-
-        if is_expanded || is_animating {
-            children.push(overlay::Element::new(Box::new(Overlay {
-                base_bounds,
-                tree,
-                items: &mut self.items,
-            })));
-        }
-
-        if children.is_empty() {
-            None
-        } else {
-            Some(iced::advanced::overlay::Group::with_children(children).overlay())
-        }
+        Some(overlay::Element::new(Box::new(Overlay {
+            base_bounds,
+            tree,
+            items: &mut self.items,
+        })))
     }
 }
 
@@ -487,13 +493,20 @@ where
 {
     fn layout(&mut self, renderer: &Renderer, bounds: iced::Size) -> iced::advanced::layout::Node {
         let item_height = BUTTON_SIZE.container_height();
+        let item_trees = self
+            .tree
+            .state
+            .downcast_mut::<State>()
+            .item_trees
+            .as_mut()
+            .expect("Item trees must exist while the overlay is visible");
         let items: Vec<_> = self
             .items
             .iter_mut()
             .enumerate()
             .map(|(i, item)| {
                 let item = item.as_widget_mut().layout(
-                    &mut self.tree.children[i],
+                    &mut item_trees[i],
                     renderer,
                     &Limits::new(Size::ZERO, bounds),
                 );
@@ -542,6 +555,10 @@ where
     ) {
         let state = self.tree.state.downcast_ref::<State>();
         let progress = state.presented_progress;
+        let item_trees = state
+            .item_trees
+            .as_ref()
+            .expect("Item trees must exist while the overlay is visible");
         let viewport = layout.bounds();
         let trigger_center = self.base_bounds.center();
 
@@ -568,7 +585,7 @@ where
 
             renderer.with_transformation(transformation, |renderer| {
                 item.as_widget().draw(
-                    &self.tree.children[i],
+                    &item_trees[i],
                     renderer,
                     theme,
                     style,
@@ -591,27 +608,24 @@ where
     ) {
         let is_open = self.tree.state.downcast_ref::<State>().is_open();
 
-        if is_open {
+        if is_open || matches!(event, Event::Window(window::Event::RedrawRequested(_))) {
             let viewport = layout.bounds();
-            for (i, item) in self.items.iter_mut().enumerate() {
-                item.as_widget_mut().update(
-                    &mut self.tree.children[i],
-                    event,
-                    layout.child(i),
-                    cursor,
-                    renderer,
-                    clipboard,
-                    shell,
-                    &viewport,
-                );
-            }
-        } else if let Event::Window(window::Event::RedrawRequested(_)) = event {
-            let viewport = layout.bounds();
-            let cursor = iced::advanced::mouse::Cursor::Unavailable;
+            let cursor = if is_open {
+                cursor
+            } else {
+                iced::advanced::mouse::Cursor::Unavailable
+            };
+            let item_trees = self
+                .tree
+                .state
+                .downcast_mut::<State>()
+                .item_trees
+                .as_mut()
+                .expect("Item trees must exist while the overlay is visible");
 
             for (i, item) in self.items.iter_mut().enumerate() {
                 item.as_widget_mut().update(
-                    &mut self.tree.children[i],
+                    &mut item_trees[i],
                     event,
                     layout.child(i),
                     cursor,
@@ -645,7 +659,6 @@ where
 
             let state = self.tree.state.downcast_mut::<State>();
             state.is_expanded = false;
-
             state.is_pressed = false;
             shell.request_redraw();
         }
