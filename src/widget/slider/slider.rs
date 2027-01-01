@@ -970,10 +970,12 @@ where
         let keyboard_badge = state.common.keyboard_badge_visible(now);
 
         let keyboard_only = state.common.keyboard_focus || keyboard_badge;
-        let cursor_over_lower =
-            cursor.is_over(widget_bounds) && self.enabled_of(Thumb::Lower) && cursor.is_over(lower_circle);
-        let cursor_over_upper =
-            cursor.is_over(widget_bounds) && self.enabled_of(Thumb::Upper) && cursor.is_over(upper_circle);
+        let cursor_over_lower = cursor.is_over(widget_bounds)
+            && self.enabled_of(Thumb::Lower)
+            && cursor.is_over(lower_circle);
+        let cursor_over_upper = cursor.is_over(widget_bounds)
+            && self.enabled_of(Thumb::Upper)
+            && cursor.is_over(upper_circle);
         let dragging_lower = state.drag.is_some_and(|(t, _)| t == Thumb::Lower);
         let dragging_upper = state.drag.is_some_and(|(t, _)| t == Thumb::Upper);
         let indicator_enabled = !matches!(self.value_indicator, ValueIndicator::None) && enabled;
@@ -1232,14 +1234,9 @@ where
             }
             .unwrap_or_default();
             let width = label_pill_width(renderer, &content);
-            if let Some(label) = value_label(
-                position,
-                &handles[i],
-                width,
-                scales[i],
-                style,
-                &content,
-            ) {
+            if let Some(label) =
+                value_label(position, &handles[i], width, scales[i], style, &content)
+            {
                 labels.push(label);
             }
         }
@@ -1252,7 +1249,6 @@ where
             .clipped(viewport)?,
         )))
     }
-
 }
 
 crate::macros::impl_element_from!(

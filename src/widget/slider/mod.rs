@@ -349,16 +349,25 @@ fn settle_handle_spring(spring: &mut ValueSpring<f32>, target: f32, now: Instant
     }
 }
 
-/// Steps a handle spring, stopping it dead at the track edges so it never
-/// overshoots the end of the track and springs back.
+/// Steps a handle spring, clamping it at the track edges without discarding
+/// its target, so an overshoot from an interior value can settle back.
 fn step_handle_spring(spring: &mut ValueSpring<f32>, model: SpatialModel, now: Instant) {
     spring.step(model, now);
 
     let value = spring.value();
-    if value <= 0.0 {
-        spring.reset(0.0, now);
-    } else if value >= 1.0 {
-        spring.reset(1.0, now);
+    let clamped = value.clamp(0.0, 1.0);
+    if clamped == value {
+        return;
+    }
+
+    if clamped == spring.to {
+        spring.reset(clamped, now);
+    } else {
+        let span = spring.to - spring.from;
+        if span != 0.0 {
+            spring.spring.position = (clamped - spring.from) / span;
+            spring.spring.velocity = 0.0;
+        }
     }
 }
 
@@ -1208,7 +1217,6 @@ where
         )
     }
 
-
     fn overlay<'b>(
         &'b mut self,
         tree: &'b mut Tree,
@@ -1258,7 +1266,6 @@ where
             .clipped(viewport)?,
         )))
     }
-
 }
 
 crate::macros::impl_element_from!(
@@ -1785,11 +1792,7 @@ fn ring_padding(handle_height: f32) -> f32 {
     (state_circle_size(handle_height) - handle_height) / 2.0
 }
 
-pub(crate) fn control_bounds(
-    axis: Axis,
-    bounds: Rectangle,
-    handle_height: f32,
-) -> Rectangle {
+pub(crate) fn control_bounds(axis: Axis, bounds: Rectangle, handle_height: f32) -> Rectangle {
     let main_padding = state_circle_size(handle_height) / 2.0;
     let cross_padding = ring_padding(handle_height);
 
@@ -2200,9 +2203,8 @@ where
             label.background,
         );
 
-        let text_alpha = ((label.scale - LABEL_TEXT_FADE_START)
-            / (1.0 - LABEL_TEXT_FADE_START))
-            .clamp(0.0, 1.0);
+        let text_alpha =
+            ((label.scale - LABEL_TEXT_FADE_START) / (1.0 - LABEL_TEXT_FADE_START)).clamp(0.0, 1.0);
         if text_alpha > 0.0 {
             renderer.fill_text(
                 Text {
@@ -2486,5 +2488,37 @@ mod tests {
         step_handle_spring(&mut spring, spring_model, now);
         assert_eq!(spring.value(), 0.0);
         assert!(spring.is_at_rest());
+    }
+
+    #[test]
+    fn interior_target_survives_an_edge_overshoot() {
+        let start = Instant::now();
+        let spring_model = motion::Scheme::default().fast_spatial();
+
+        let mut spring = ValueSpring::new(0.5, start);
+        spring.set_target(0.95, start);
+        spring.spring.position = 2.0;
+        step_handle_spring(&mut spring, spring_model, start);
+
+        assert!((spring.value() - 1.0).abs() < 1e-5);
+        assert_eq!(spring.to, 0.95);
+        assert!(!spring.is_at_rest());
+
+        let mut now = start;
+        let mut settled = false;
+        for _ in 0..600 {
+            now += std::time::Duration::from_millis(16);
+            step_handle_spring(&mut spring, spring_model, now);
+            if spring.is_at_rest() {
+                settled = true;
+                break;
+            }
+        }
+
+        assert!(
+            settled,
+            "handle spring did not settle at its interior target"
+        );
+        assert!((spring.value() - 0.95).abs() < 1e-5);
     }
 }
