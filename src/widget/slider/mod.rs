@@ -24,11 +24,7 @@ use crate::{
     },
     style::StateLayer,
     theme::ColorScheme,
-    widget::{
-        hybrid_icon::Icon,
-        internal::geometry::expanded_bounds,
-        ripple::{Ripple, visible_clip},
-    },
+    widget::{hybrid_icon::Icon, internal::geometry::expanded_bounds, ripple::Ripple},
 };
 
 #[allow(clippy::module_inception)]
@@ -2244,7 +2240,7 @@ impl SliderOverlay {
     }
 
     fn clipped(mut self, viewport: &Rectangle) -> Option<Self> {
-        self.clip = visible_clip(self.content_bounds(), viewport)?;
+        self.clip = self.content_bounds().intersection(viewport)?;
         Some(self)
     }
 }

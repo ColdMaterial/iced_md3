@@ -8,7 +8,7 @@ use super::{
     model::{Model, Pointer},
     render,
     update::{Context, Effect, update},
-    view::{Scene, view},
+    view::view,
 };
 use crate::style::StateLayer;
 
@@ -135,13 +135,6 @@ impl Ripple {
             Effect::Redraw => shell.request_redraw(),
             Effect::WakeAt(at) => shell.request_redraw_at(at),
         }
-    }
-
-    /// Whether anything would be drawn right now.
-    #[must_use]
-    pub fn is_visible(&self, size: iced::Size, enabled: bool) -> bool {
-        let context = Context { size, enabled };
-        view(&self.model, context, Instant::now()) != Scene::default()
     }
 
     /// Draws the hover and press layers.
