@@ -8,7 +8,7 @@ open-doc:
 	RUSTDOCFLAGS="--cfg docsrs" cargo +nightly doc --no-deps -p iced_m3 -p iced_md3_shapes -p iced_md3_theme -p motion_physics --all-features --open
 
 fmt:
-	cargo fmt --workspace
+	cargo fmt --all
 
 fmt-check:
 	cargo fmt --check --all

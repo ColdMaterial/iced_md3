@@ -3,13 +3,14 @@ use std::marker::PhantomData;
 use iced::time::Instant;
 
 use iced::{
-    Border, Color, Element, Length, Radians, Rectangle, Size,
+    Border, Color, Element, Length, Radians, Rectangle, Size, Vector,
     advanced::{
         Widget,
         layout::{self, Node},
         mouse,
         renderer::Quad,
     },
+    border::Radius,
 };
 use iced_widget::core::Svg;
 
@@ -20,16 +21,20 @@ use crate::{
     },
     style::StateLayer,
     theme::ColorScheme,
-    widget::{
-        common_icons,
-        internal::geometry::expanded_bounds,
-        ripple::{Ripple, state_layer_overlay},
-    },
+    widget::{common_icons, internal::geometry::expanded_bounds, ripple::Ripple},
 };
 
 const TRACK_SIZE: Size<f32> = Size {
     width: 52.0,
     height: 32.0,
+};
+
+const STATE_LAYER_SIZE: f32 = 40.0;
+const STATE_LAYER_PADDING: f32 = (STATE_LAYER_SIZE - TRACK_SIZE.height) / 2.0;
+const TRACK_OFFSET: Vector = Vector::new(STATE_LAYER_PADDING, STATE_LAYER_PADDING);
+const WIDGET_SIZE: Size<f32> = Size {
+    width: TRACK_SIZE.width + 2.0 * STATE_LAYER_PADDING,
+    height: TRACK_SIZE.height + 2.0 * STATE_LAYER_PADDING,
 };
 
 const HANDLE_CENTER_MIN: f32 = TRACK_SIZE.height / 2.0;
@@ -39,7 +44,6 @@ const TRACK_DISABLED_OUTLINE_WIDTH: f32 = 2.0;
 const HANDLE_SIZE_NO_ICON: f32 = 16.0;
 const HANDLE_SIZE_WITH_ICON: f32 = 24.0;
 const HANDLE_SIZE_PRESSED: f32 = 28.0;
-const STATE_LAYER_SIZE: f32 = 40.0;
 const ICON_SIZE: f32 = 16.0;
 
 const HANDLE_DISABLED_SELECTED_OPACITY: f32 = 1.0;
@@ -303,8 +307,8 @@ where
 
     fn size(&self) -> Size<Length> {
         Size {
-            width: Length::Fixed(TRACK_SIZE.width),
-            height: Length::Fixed(TRACK_SIZE.width),
+            width: Length::Fixed(WIDGET_SIZE.width),
+            height: Length::Fixed(WIDGET_SIZE.height),
         }
     }
 
@@ -314,7 +318,7 @@ where
         _renderer: &Renderer,
         limits: &iced::advanced::layout::Limits,
     ) -> Node {
-        layout::atomic(limits, TRACK_SIZE.width, TRACK_SIZE.height)
+        layout::atomic(limits, WIDGET_SIZE.width, WIDGET_SIZE.height)
     }
 
     fn draw(
@@ -329,7 +333,8 @@ where
     ) {
         let state = tree.state.downcast_ref::<State>();
         let style = state.style_spring.value();
-        let bounds = layout.bounds();
+        let widget_bounds = layout.bounds();
+        let bounds = track_bounds(widget_bounds);
 
         renderer.fill_quad(
             Quad {
@@ -389,6 +394,14 @@ where
             };
             renderer.draw_svg(icon.color(color).opacity(opacity), icon_bounds, icon_bounds)
         });
+
+        state.ripple.draw(
+            renderer,
+            state_layer_bounds(widget_bounds, handle_center),
+            Radius::from(f32::MAX),
+            *self.style.state_layer(self.selected),
+            self.on_toggle.is_some(),
+        );
     }
 
     fn mouse_interaction(
@@ -425,22 +438,19 @@ where
         _viewport: &iced::Rectangle,
     ) {
         let state = tree.state.downcast_mut::<State>();
-        let bounds = layout.bounds();
-        let is_over = cursor.is_over(bounds);
+        let widget_bounds = layout.bounds();
+        let track = track_bounds(widget_bounds);
+        let is_over = cursor.is_over(widget_bounds);
 
         let now = Instant::now();
 
-        let ripple_bounds = state_layer_bounds(
-            bounds,
-            state.handle_size_spring.value(),
-            state.handle_position_spring.value(),
-        );
-        // While a drag is in progress the pointer can leave the track, but the
+        let ripple_bounds = state_layer_bounds(widget_bounds, state.handle_position_spring.value());
+        // While a drag is in progress the pointer can leave the widget, but the
         // ripple has to stay pressed until the button is released
         let interaction_bounds = if state.is_dragging {
-            expanded_bounds(bounds)
+            expanded_bounds(widget_bounds)
         } else {
-            bounds
+            widget_bounds
         };
         state.ripple.handle_in(
             event,
@@ -538,11 +548,11 @@ where
                     {
                         state.is_dragging = true;
                         state.drag_offset =
-                            (position.x - bounds.x) - state.handle_position_spring.value();
+                            (position.x - track.x) - state.handle_position_spring.value();
                     }
 
                     if state.is_dragging && self.on_toggle.is_some() {
-                        let drag_position = (position.x - bounds.x - state.drag_offset)
+                        let drag_position = (position.x - track.x - state.drag_offset)
                             .clamp(HANDLE_CENTER_MIN, HANDLE_CENTER_MAX);
 
                         state.drag_position = Some(drag_position);
@@ -593,33 +603,11 @@ where
             _ => {}
         }
     }
+}
 
-    fn overlay<'b>(
-        &'b mut self,
-        tree: &'b mut iced::advanced::widget::Tree,
-        layout: iced::advanced::Layout<'b>,
-        _renderer: &Renderer,
-        viewport: &iced::Rectangle,
-        translation: iced::Vector,
-    ) -> Option<iced::advanced::overlay::Element<'b, Message, Theme, Renderer>> {
-        let state = tree.state.downcast_ref::<State>();
-        let bounds = layout.bounds();
-        let ripple_bounds = state_layer_bounds(
-            bounds,
-            state.handle_size_spring.value(),
-            state.handle_position_spring.value(),
-        );
-        let enabled = self.on_toggle.is_some();
-
-        state_layer_overlay(
-            state.ripple,
-            *self.style.state_layer(self.selected),
-            ripple_bounds,
-            translation,
-            viewport,
-            enabled,
-        )
-    }
+/// The track rectangle inside the widget, inset to leave room for the state layer.
+fn track_bounds(bounds: Rectangle) -> Rectangle {
+    Rectangle::new(bounds.position() + TRACK_OFFSET, TRACK_SIZE)
 }
 
 /// The horizontal center of the thumb at rest.
@@ -632,19 +620,60 @@ fn rest_position(selected: bool) -> f32 {
 }
 
 /// The circle behind the handle that hosts the ripple.
-fn state_layer_bounds(bounds: Rectangle, handle_size: f32, handle_center: f32) -> Rectangle {
-    let handle_bounds = Rectangle {
-        x: bounds.x + handle_center - handle_size / 2.0,
-        y: bounds.y + (TRACK_SIZE.height - handle_size) / 2.0,
-        width: handle_size,
-        height: handle_size,
-    };
+fn state_layer_bounds(bounds: Rectangle, handle_center: f32) -> Rectangle {
+    let track = track_bounds(bounds);
 
     Rectangle {
-        x: handle_bounds.x + (handle_bounds.width - STATE_LAYER_SIZE) / 2.0,
-        y: handle_bounds.y + (handle_bounds.height - STATE_LAYER_SIZE) / 2.0,
+        x: track.x + handle_center - STATE_LAYER_SIZE / 2.0,
+        y: track.y + (TRACK_SIZE.height - STATE_LAYER_SIZE) / 2.0,
         width: STATE_LAYER_SIZE,
         height: STATE_LAYER_SIZE,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn contains(outer: Rectangle, inner: Rectangle) -> bool {
+        inner.x >= outer.x
+            && inner.y >= outer.y
+            && inner.x + inner.width <= outer.x + outer.width
+            && inner.y + inner.height <= outer.y + outer.height
+    }
+
+    #[test]
+    fn state_layer_stays_inside_widget_bounds() {
+        let bounds = Rectangle {
+            x: 10.0,
+            y: 20.0,
+            width: WIDGET_SIZE.width,
+            height: WIDGET_SIZE.height,
+        };
+
+        for center in [
+            HANDLE_CENTER_MIN,
+            (HANDLE_CENTER_MIN + HANDLE_CENTER_MAX) / 2.0,
+            HANDLE_CENTER_MAX,
+        ] {
+            let layer = state_layer_bounds(bounds, center);
+            assert!(
+                contains(bounds, layer),
+                "state layer {layer:?} escapes widget bounds {bounds:?} at center {center}"
+            );
+        }
+    }
+
+    #[test]
+    fn track_stays_inside_widget_bounds() {
+        let bounds = Rectangle {
+            x: 10.0,
+            y: 20.0,
+            width: WIDGET_SIZE.width,
+            height: WIDGET_SIZE.height,
+        };
+
+        assert!(contains(bounds, track_bounds(bounds)));
     }
 }
 
