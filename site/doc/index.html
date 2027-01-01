@@ -8,6 +8,35 @@
   <meta name="theme-color" content="#141218" media="(prefers-color-scheme: dark)">
   <meta name="description" content="API documentation for Iced MD3.">
   <title>Iced MD3 Documentation</title>
+  <style>
+    html {
+      visibility: hidden;
+    }
+
+    html.fonts-ready {
+      visibility: visible;
+    }
+  </style>
+  <noscript>
+    <style>
+      html {
+        visibility: visible;
+      }
+    </style>
+  </noscript>
+  <script>
+    const revealWhenFontsSettle = () =>
+      document.documentElement.classList.add("fonts-ready");
+
+    // Hold paint until every font the page uses has loaded.
+    document.addEventListener("DOMContentLoaded", () => {
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => document.fonts.ready.then(revealWhenFontsSettle))
+      );
+    });
+
+    setTimeout(revealWhenFontsSettle, 5000);
+  </script>
   <link rel="stylesheet" href="../style.css">
 </head>
 <body>

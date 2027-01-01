@@ -14,6 +14,7 @@
 - [Motion Physics](https://m3.material.io/styles/motion/overview)
 - [Dynamic Color](https://m3.material.io/styles/color/system)
 - [Elevation](https://m3.material.io/styles/elevation/overview)
+- [Shapes](https://m3.material.io/styles/shape/overview-principles)
 - Support for text or SVG icons
 
 See the [website](https://coldmaterial.github.io/iced_m3) for docs and the web showcase!

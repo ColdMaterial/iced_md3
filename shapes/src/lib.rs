@@ -43,7 +43,7 @@ pub fn cubics_to_iced_path(cubics: &[polymorpher::Cubic], size: Size) -> Path {
 }
 
 /// Converts a Material rounded polygon into an Iced path, fitted to the smaller side of `size`.
-pub fn to_iced_path(polygon: &RoundedPolygon, size: Size) -> Path {
+fn to_iced_path(polygon: &RoundedPolygon, size: Size) -> Path {
     let polygon = polygon.clone().normalized();
     cubics_to_iced_path(&polygon.cubics, size)
 }
