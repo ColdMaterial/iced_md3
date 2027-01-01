@@ -5,7 +5,6 @@ use iced::{
     advanced::{
         Widget, layout, mouse, overlay,
         renderer::Quad,
-        text,
         widget::{Id, Tree, operation},
     },
     keyboard::{self, Key, key},
@@ -34,7 +33,7 @@ impl Thumb {
     }
 }
 
-struct State<P: text::Paragraph> {
+struct State {
     drag: Option<(Thumb, Option<f32>)>,
 
     drag_display: f32,
@@ -49,11 +48,10 @@ struct State<P: text::Paragraph> {
     upper_position_spring: ValueSpring<f32>,
 
     label_scale_springs: [ValueSpring<f32>; 2],
-    label_paragraphs: [paragraph::Plain<P>; 2],
     badge_primary: Option<usize>,
 }
 
-impl<P: text::Paragraph> State<P> {
+impl State {
     fn position_spring(&self, thumb: Thumb) -> f32 {
         match thumb {
             Thumb::Lower => self.lower_position_spring.value(),
@@ -131,7 +129,7 @@ impl<P: text::Paragraph> State<P> {
     }
 }
 
-impl<P: text::Paragraph> operation::Focusable for State<P> {
+impl operation::Focusable for State {
     fn is_focused(&self) -> bool {
         self.common.is_focused
     }
@@ -480,12 +478,12 @@ where
     Renderer::Font: From<iced::Font>,
 {
     fn tag(&self) -> iced::advanced::widget::tree::Tag {
-        iced::advanced::widget::tree::Tag::of::<State<Renderer::Paragraph>>()
+        iced::advanced::widget::tree::Tag::of::<State>()
     }
 
     fn state(&self) -> iced::advanced::widget::tree::State {
         let now = Instant::now();
-        let state: State<Renderer::Paragraph> = State {
+        let state: State = State {
             drag: None,
             drag_display: value_factor(self.upper, &self.range),
             active: Thumb::Upper,
@@ -496,7 +494,6 @@ where
             lower_position_spring: ValueSpring::new(value_factor(self.lower, &self.range), now),
             upper_position_spring: ValueSpring::new(value_factor(self.upper, &self.range), now),
             label_scale_springs: [ValueSpring::new(0.0, now), ValueSpring::new(0.0, now)],
-            label_paragraphs: [paragraph::Plain::default(), paragraph::Plain::default()],
             badge_primary: None,
         };
 
@@ -504,7 +501,7 @@ where
     }
 
     fn diff(&self, tree: &mut Tree) {
-        let state = tree.state.downcast_mut::<State<Renderer::Paragraph>>();
+        let state = tree.state.downcast_mut::<State>();
 
         if !self.is_enabled() {
             state.drag = None;
@@ -568,7 +565,7 @@ where
         _renderer: &Renderer,
         operation: &mut dyn operation::Operation,
     ) {
-        let state = tree.state.downcast_mut::<State<Renderer::Paragraph>>();
+        let state = tree.state.downcast_mut::<State>();
         operation.focusable(self.id.as_ref(), layout.bounds(), state);
     }
 
@@ -583,8 +580,9 @@ where
         shell: &mut iced::advanced::Shell<'_, Message>,
         _viewport: &iced::Rectangle,
     ) {
-        let state = tree.state.downcast_mut::<State<Renderer::Paragraph>>();
-        let bounds = layout.bounds();
+        let state = tree.state.downcast_mut::<State>();
+        let widget_bounds = layout.bounds();
+        let bounds = control_bounds(self.axis, widget_bounds, self.size.handle_height);
         let enabled = self.is_enabled();
         let now = Instant::now();
         let len = main_len(self.axis, bounds);
@@ -626,9 +624,9 @@ where
             ),
         ] {
             let interaction_bounds = if state.drag.is_some_and(|(t, _)| t == thumb) {
-                expanded_bounds(bounds)
+                expanded_bounds(widget_bounds)
             } else {
-                circle
+                widget_bounds
             };
             ripple.handle_in(
                 event,
@@ -687,7 +685,7 @@ where
 
         let keyboard_badge = state.common.keyboard_badge_visible(now);
 
-        if state.drag.is_none() && cursor.is_over(bounds) {
+        if state.drag.is_none() && cursor.is_over(widget_bounds) {
             let lower_hit = self.enabled_of(Thumb::Lower) && cursor.is_over(lower_circle);
             let upper_hit = self.enabled_of(Thumb::Upper) && cursor.is_over(upper_circle);
 
@@ -746,7 +744,7 @@ where
         match event {
             Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
             | Event::Touch(touch::Event::FingerPressed { .. }) => {
-                let Some(position) = cursor.position_over(bounds) else {
+                let Some(position) = cursor.position_over(widget_bounds) else {
                     if state.common.is_focused || state.drag.is_some() {
                         state.common.set_focused(false);
                         state.drag = None;
@@ -884,7 +882,7 @@ where
             Event::Mouse(mouse::Event::WheelScrolled { delta })
                 if state.common.keyboard_modifiers.control() =>
             {
-                if cursor.is_over(bounds) && enabled {
+                if cursor.is_over(widget_bounds) && enabled {
                     let range = range_f64(&self.range);
                     let step = keyboard_step(
                         self.step,
@@ -973,9 +971,9 @@ where
 
         let keyboard_only = state.common.keyboard_focus || keyboard_badge;
         let cursor_over_lower =
-            cursor.is_over(bounds) && self.enabled_of(Thumb::Lower) && cursor.is_over(lower_circle);
+            cursor.is_over(widget_bounds) && self.enabled_of(Thumb::Lower) && cursor.is_over(lower_circle);
         let cursor_over_upper =
-            cursor.is_over(bounds) && self.enabled_of(Thumb::Upper) && cursor.is_over(upper_circle);
+            cursor.is_over(widget_bounds) && self.enabled_of(Thumb::Upper) && cursor.is_over(upper_circle);
         let dragging_lower = state.drag.is_some_and(|(t, _)| t == Thumb::Lower);
         let dragging_upper = state.drag.is_some_and(|(t, _)| t == Thumb::Upper);
         let indicator_enabled = !matches!(self.value_indicator, ValueIndicator::None) && enabled;
@@ -1017,10 +1015,11 @@ where
         _cursor: mouse::Cursor,
         _viewport: &iced::Rectangle,
     ) {
-        let state = tree.state.downcast_ref::<State<Renderer::Paragraph>>();
+        let state = tree.state.downcast_ref::<State>();
         let style = state.common.style_spring.value();
         let enabled = self.is_enabled();
-        let bounds = layout.bounds();
+        let widget_bounds = layout.bounds();
+        let bounds = control_bounds(self.axis, widget_bounds, self.size.handle_height);
         let len = main_len(self.axis, bounds);
         let track_height = self.size.track_height;
 
@@ -1114,6 +1113,41 @@ where
                 draw_handle(renderer, lower, Thumb::Lower);
             }
         }
+
+        let lower_circle = handle_circle(self.axis, bounds, self.size.handle_height, lower_center);
+        let upper_circle = handle_circle(self.axis, bounds, self.size.handle_height, upper_center);
+        let ripples = [
+            Some(RippleLayer {
+                ripple: state.ripples[0],
+                layer: style.state_layer,
+                bounds: lower_circle,
+                enabled: self.enabled_of(Thumb::Lower),
+            }),
+            Some(RippleLayer {
+                ripple: state.ripples[1],
+                layer: style.state_layer,
+                bounds: upper_circle,
+                enabled: self.enabled_of(Thumb::Upper),
+            }),
+        ];
+
+        let active_circle = match state.active {
+            Thumb::Lower => lower_circle,
+            Thumb::Upper => upper_circle,
+        };
+        let focus = state.common.focus_ring_spring.value();
+        let focus_ring = if focus > 0.01 && enabled && state.common.keyboard_focus {
+            focus_ring_bounds(
+                active_circle,
+                self.size.handle_height,
+                focus,
+                style.focus_ring,
+            )
+        } else {
+            None
+        };
+
+        draw_slider_state_layers(renderer, ripples, focus_ring);
     }
 
     fn mouse_interaction(
@@ -1124,7 +1158,7 @@ where
         _viewport: &iced::Rectangle,
         _renderer: &Renderer,
     ) -> mouse::Interaction {
-        let state = tree.state.downcast_ref::<State<Renderer::Paragraph>>();
+        let state = tree.state.downcast_ref::<State>();
         slider_mouse_interaction(
             !self.is_enabled(),
             state.drag.is_some(),
@@ -1140,8 +1174,14 @@ where
         viewport: &iced::Rectangle,
         translation: iced::Vector,
     ) -> Option<overlay::Element<'b, Message, Theme, Renderer>> {
-        let state = tree.state.downcast_mut::<State<Renderer::Paragraph>>();
-        let enabled = self.is_enabled();
+        let state = tree.state.downcast_ref::<State>();
+        let scales = [
+            state.label_scale_springs[0].value(),
+            state.label_scale_springs[1].value(),
+        ];
+        if scales[0] <= 0.01 && scales[1] <= 0.01 {
+            return None;
+        }
 
         let widget_bounds = layout.bounds();
         let bounds = Rectangle {
@@ -1149,128 +1189,70 @@ where
             y: widget_bounds.y + translation.y,
             ..widget_bounds
         };
-        let len = main_len(self.axis, bounds);
+        let control = control_bounds(self.axis, bounds, self.size.handle_height);
+        let len = main_len(self.axis, control);
 
-        let lower_width = state.width_spring(Thumb::Lower);
-        let upper_width = state.width_spring(Thumb::Upper);
-        let lower_center = center_at(len, lower_width, state.position_spring(Thumb::Lower));
-        let upper_center = center_at(len, upper_width, state.position_spring(Thumb::Upper));
-
-        let lower_circle = handle_circle(self.axis, bounds, self.size.handle_height, lower_center);
-        let upper_circle = handle_circle(self.axis, bounds, self.size.handle_height, upper_center);
-
-        let style = state.common.style_spring.value();
-        let focus = state.common.focus_ring_spring.value();
-
-        let ripple_layer = |ripple: Ripple, circle: Rectangle, thumb: Thumb| {
-            let enabled = self.enabled_of(thumb);
-            ripple
-                .is_visible(circle.size(), enabled)
-                .then_some(RippleLayer {
-                    ripple,
-                    layer: style.state_layer,
-                    bounds: circle,
-                    enabled,
-                })
-        };
-        let ripples = [
-            ripple_layer(state.ripples[0], lower_circle, Thumb::Lower),
-            ripple_layer(state.ripples[1], upper_circle, Thumb::Upper),
-        ];
-
-        let active_circle = match state.active {
-            Thumb::Lower => lower_circle,
-            Thumb::Upper => upper_circle,
-        };
-        let focus_ring = if focus > 0.01 && enabled && state.common.keyboard_focus {
-            focus_ring_bounds(
-                active_circle,
-                self.size.handle_height,
-                focus,
-                style.focus_ring,
-            )
-        } else {
-            None
-        };
-
+        let lower_width = state.lower_width_spring.value();
+        let upper_width = state.upper_width_spring.value();
+        let lower_center = center_at(len, lower_width, state.lower_position_spring.value());
+        let upper_center = center_at(len, upper_width, state.upper_position_spring.value());
         let handles = [
             handle_rect(
                 self.axis,
-                bounds,
+                control,
                 self.size.handle_height,
                 lower_width,
                 lower_center,
             ),
             handle_rect(
                 self.axis,
-                bounds,
+                control,
                 self.size.handle_height,
                 upper_width,
                 upper_center,
             ),
         ];
 
-        let scales = [
-            state.label_scale_springs[0].value(),
-            state.label_scale_springs[1].value(),
-        ];
-        let visible: [bool; 2] = [scales[0] > 0.01, scales[1] > 0.01];
-
-        if ripples.iter().all(Option::is_none) && focus_ring.is_none() && !visible[0] && !visible[1]
-        {
-            return None;
-        }
-
-        let contents = [
-            self.format_value(Thumb::Lower).unwrap_or_default(),
-            self.format_value(Thumb::Upper).unwrap_or_default(),
-        ];
-
-        let primary_position = LabelPosition::primary(self.axis);
-        let secondary_position = LabelPosition::secondary(self.axis);
+        let style = state.common.style_spring.value();
         let primary = state.badge_primary.unwrap_or(0);
-
         let mut labels = Vec::new();
 
         for i in 0..2 {
-            if !visible[i] {
+            if scales[i] <= 0.01 {
                 continue;
             }
-
             let position = if i == primary {
-                primary_position
+                LabelPosition::primary(self.axis)
             } else {
-                secondary_position
+                LabelPosition::secondary(self.axis)
             };
-
-            let label_width = label_pill_width(
-                &mut state.label_paragraphs[i],
-                &contents[i],
-                renderer.default_font(),
-            );
-
+            let content = match i {
+                0 => self.format_value(Thumb::Lower),
+                _ => self.format_value(Thumb::Upper),
+            }
+            .unwrap_or_default();
+            let width = label_pill_width(renderer, &content);
             if let Some(label) = value_label(
                 position,
                 &handles[i],
-                label_width,
+                width,
                 scales[i],
                 style,
-                &contents[i],
+                &content,
             ) {
                 labels.push(label);
             }
         }
 
-        let overlay_element = SliderOverlay {
-            ripples,
-            focus_ring,
-            labels,
-            clip: Rectangle::default(),
-        }
-        .clipped(viewport)?;
-
-        Some(overlay::Element::new(Box::new(overlay_element)))
+        Some(overlay::Element::new(Box::new(
+            SliderOverlay {
+                labels,
+                clip: Rectangle::default(),
+            }
+            .clipped(viewport)?,
+        )))
     }
+
 }
 
 crate::macros::impl_element_from!(

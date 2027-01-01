@@ -14,7 +14,7 @@ use iced::{
 };
 use iced_widget::core::{
     Svg, alignment,
-    text::{self, Text, paragraph},
+    text::{self, Text},
 };
 
 use crate::{
@@ -419,7 +419,7 @@ impl CommonState {
     }
 }
 
-struct State<P: text::Paragraph> {
+struct State {
     is_dragging: bool,
     drag_factor: Option<f32>,
     drag_display: f32,
@@ -431,11 +431,10 @@ struct State<P: text::Paragraph> {
     handle_position_spring: ValueSpring<f32>,
 
     label_scale_spring: ValueSpring<f32>,
-    label_paragraph: paragraph::Plain<P>,
     label_content: String,
 }
 
-impl<P: text::Paragraph> State<P> {
+impl State {
     fn is_animating(&self) -> bool {
         self.common.is_animating()
             || !self.handle_width_spring.is_at_rest()
@@ -467,7 +466,7 @@ impl<P: text::Paragraph> State<P> {
     }
 }
 
-impl<P: text::Paragraph> operation::Focusable for State<P> {
+impl operation::Focusable for State {
     fn is_focused(&self) -> bool {
         self.common.is_focused
     }
@@ -715,7 +714,7 @@ where
     Renderer::Font: From<iced::Font>,
 {
     fn tag(&self) -> iced::advanced::widget::tree::Tag {
-        iced::advanced::widget::tree::Tag::of::<State<Renderer::Paragraph>>()
+        iced::advanced::widget::tree::Tag::of::<State>()
     }
 
     fn state(&self) -> iced::advanced::widget::tree::State {
@@ -723,7 +722,7 @@ where
         let factor = value_factor(self.value, &self.range);
         let label_content = self.format_value().unwrap_or_default();
 
-        let state: State<Renderer::Paragraph> = State {
+        let state: State = State {
             is_dragging: false,
             drag_factor: None,
             drag_display: factor,
@@ -732,7 +731,6 @@ where
             handle_width_spring: ValueSpring::new(HANDLE_WIDTH_IDLE, now),
             handle_position_spring: ValueSpring::new(factor, now),
             label_scale_spring: ValueSpring::new(0.0, now),
-            label_paragraph: paragraph::Plain::default(),
             label_content,
         };
 
@@ -740,7 +738,7 @@ where
     }
 
     fn diff(&self, tree: &mut Tree) {
-        let state = tree.state.downcast_mut::<State<Renderer::Paragraph>>();
+        let state = tree.state.downcast_mut::<State>();
 
         if self.on_change.is_none() {
             state.is_dragging = false;
@@ -780,7 +778,7 @@ where
         _renderer: &Renderer,
         operation: &mut dyn operation::Operation,
     ) {
-        let state = tree.state.downcast_mut::<State<Renderer::Paragraph>>();
+        let state = tree.state.downcast_mut::<State>();
         operation.focusable(self.id.as_ref(), layout.bounds(), state);
     }
 
@@ -795,8 +793,9 @@ where
         shell: &mut iced::advanced::Shell<'_, Message>,
         _viewport: &iced::Rectangle,
     ) {
-        let state = tree.state.downcast_mut::<State<Renderer::Paragraph>>();
-        let bounds = layout.bounds();
+        let state = tree.state.downcast_mut::<State>();
+        let widget_bounds = layout.bounds();
+        let bounds = control_bounds(self.axis, widget_bounds, self.size.handle_height);
         let enabled = self.on_change.is_some();
         let now = Instant::now();
 
@@ -814,9 +813,9 @@ where
         let circle = handle_circle(self.axis, bounds, self.size.handle_height, handle_center);
 
         let interaction_bounds = if state.is_dragging {
-            expanded_bounds(bounds)
+            expanded_bounds(widget_bounds)
         } else {
-            circle
+            widget_bounds
         };
         state
             .ripple
@@ -854,7 +853,7 @@ where
             state.label_scale_spring.to > 0.5,
         );
         let keyboard_badge = state.common.keyboard_badge_visible(now);
-        let cursor_over_handle = enabled && cursor.is_over(bounds) && cursor.is_over(circle);
+        let cursor_over_handle = enabled && cursor.is_over(widget_bounds) && cursor.is_over(circle);
         let label_visible = !matches!(self.value_indicator, ValueIndicator::None)
             && enabled
             && (state.is_dragging
@@ -900,7 +899,7 @@ where
         match event {
             Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
             | Event::Touch(touch::Event::FingerPressed { .. }) => {
-                let Some(position) = cursor.position_over(bounds) else {
+                let Some(position) = cursor.position_over(widget_bounds) else {
                     if state.common.is_focused || state.is_dragging {
                         state.common.set_focused(false);
                         state.is_dragging = false;
@@ -1005,7 +1004,7 @@ where
             Event::Mouse(mouse::Event::WheelScrolled { delta })
                 if state.common.keyboard_modifiers.control() =>
             {
-                if cursor.is_over(bounds) && enabled {
+                if cursor.is_over(widget_bounds) && enabled {
                     let range = range_f64(&self.range);
                     let step = keyboard_step(
                         self.step,
@@ -1084,10 +1083,11 @@ where
         _cursor: mouse::Cursor,
         viewport: &iced::Rectangle,
     ) {
-        let state = tree.state.downcast_ref::<State<Renderer::Paragraph>>();
+        let state = tree.state.downcast_ref::<State>();
         let style = state.common.style_spring.value();
         let enabled = self.on_change.is_some();
-        let bounds = layout.bounds();
+        let widget_bounds = layout.bounds();
+        let bounds = control_bounds(self.axis, widget_bounds, self.size.handle_height);
         let len = main_len(self.axis, bounds);
         let track_height = self.size.track_height;
 
@@ -1169,6 +1169,27 @@ where
                 style.handle_disabled
             },
         );
+
+        let circle = handle_circle(self.axis, bounds, self.size.handle_height, handle_center);
+        let focus = state.common.focus_ring_spring.value();
+        let focus_ring = if focus > 0.01 && enabled && state.common.keyboard_focus {
+            focus_ring_bounds(circle, self.size.handle_height, focus, style.focus_ring)
+        } else {
+            None
+        };
+        draw_slider_state_layers(
+            renderer,
+            [
+                Some(RippleLayer {
+                    ripple: state.ripple,
+                    layer: style.state_layer,
+                    bounds: circle,
+                    enabled,
+                }),
+                None,
+            ],
+            focus_ring,
+        );
     }
 
     fn mouse_interaction(
@@ -1179,13 +1200,14 @@ where
         _viewport: &iced::Rectangle,
         _renderer: &Renderer,
     ) -> mouse::Interaction {
-        let state = tree.state.downcast_ref::<State<Renderer::Paragraph>>();
+        let state = tree.state.downcast_ref::<State>();
         slider_mouse_interaction(
             self.on_change.is_none(),
             state.is_dragging,
             cursor.is_over(layout.bounds()),
         )
     }
+
 
     fn overlay<'b>(
         &'b mut self,
@@ -1195,8 +1217,11 @@ where
         viewport: &iced::Rectangle,
         translation: iced::Vector,
     ) -> Option<overlay::Element<'b, Message, Theme, Renderer>> {
-        let state = tree.state.downcast_mut::<State<Renderer::Paragraph>>();
-        let enabled = self.on_change.is_some();
+        let state = tree.state.downcast_ref::<State>();
+        let scale = state.label_scale_spring.value();
+        if scale <= 0.01 {
+            return None;
+        }
 
         let widget_bounds = layout.bounds();
         let bounds = Rectangle {
@@ -1204,69 +1229,36 @@ where
             y: widget_bounds.y + translation.y,
             ..widget_bounds
         };
-
-        let len = main_len(self.axis, bounds);
+        let control = control_bounds(self.axis, bounds, self.size.handle_height);
+        let len = main_len(self.axis, control);
         let handle_width = state.handle_width_spring.value();
         let handle_center = center_at(len, handle_width, state.handle_position_spring.value());
-        let circle = handle_circle(self.axis, bounds, self.size.handle_height, handle_center);
-
-        let style = state.common.style_spring.value();
-        let focus = state.common.focus_ring_spring.value();
-        let label_scale = state.label_scale_spring.value();
-
-        let ripple_visible = state.ripple.is_visible(circle.size(), enabled);
-
-        if !ripple_visible && focus <= 0.01 && label_scale <= 0.01 {
-            return None;
-        }
-
-        let label_width = label_pill_width(
-            &mut state.label_paragraph,
-            &state.label_content,
-            renderer.default_font(),
-        );
-
-        let focus_ring = if focus > 0.01 && enabled && state.common.keyboard_focus {
-            focus_ring_bounds(circle, self.size.handle_height, focus, style.focus_ring)
-        } else {
-            None
-        };
-
         let handle = handle_rect(
             self.axis,
-            bounds,
+            control,
             self.size.handle_height,
             handle_width,
             handle_center,
         );
-        let position = LabelPosition::primary(self.axis);
+        let width = label_pill_width(renderer, &state.label_content);
         let label = value_label(
-            position,
+            LabelPosition::primary(self.axis),
             &handle,
-            label_width,
-            label_scale,
-            style,
+            width,
+            scale,
+            state.common.style_spring.value(),
             &state.label_content,
-        );
+        )?;
 
-        let overlay_element = SliderOverlay {
-            ripples: [
-                Some(RippleLayer {
-                    ripple: state.ripple,
-                    layer: style.state_layer,
-                    bounds: circle,
-                    enabled,
-                }),
-                None,
-            ],
-            focus_ring,
-            labels: label.into_iter().collect(),
-            clip: Rectangle::default(),
-        }
-        .clipped(viewport)?;
-
-        Some(overlay::Element::new(Box::new(overlay_element)))
+        Some(overlay::Element::new(Box::new(
+            SliderOverlay {
+                labels: vec![label],
+                clip: Rectangle::default(),
+            }
+            .clipped(viewport)?,
+        )))
     }
+
 }
 
 crate::macros::impl_element_from!(
@@ -1777,12 +1769,44 @@ fn label_text<C, F>(font: F, content: C) -> Text<C, F> {
     }
 }
 
-fn label_pill_width<P>(paragraph: &mut paragraph::Plain<P>, content: &str, font: P::Font) -> f32
+fn label_pill_width<Renderer>(renderer: &Renderer, content: &str) -> f32
 where
-    P: text::Paragraph,
+    Renderer: text::Renderer,
 {
-    paragraph.update(label_text(font, content));
-    paragraph.min_width() + 2.0 * LABEL_HORIZONTAL_PADDING
+    let paragraph = <Renderer::Paragraph as text::Paragraph>::with_text(label_text(
+        renderer.default_font(),
+        content,
+    ));
+    <Renderer::Paragraph as text::Paragraph>::min_bounds(&paragraph).width
+        + 2.0 * LABEL_HORIZONTAL_PADDING
+}
+
+fn ring_padding(handle_height: f32) -> f32 {
+    (state_circle_size(handle_height) - handle_height) / 2.0
+}
+
+pub(crate) fn control_bounds(
+    axis: Axis,
+    bounds: Rectangle,
+    handle_height: f32,
+) -> Rectangle {
+    let main_padding = state_circle_size(handle_height) / 2.0;
+    let cross_padding = ring_padding(handle_height);
+
+    match axis {
+        Axis::Horizontal => Rectangle {
+            x: bounds.x + main_padding,
+            y: bounds.y + cross_padding,
+            width: (bounds.width - 2.0 * main_padding).max(0.0),
+            height: handle_height,
+        },
+        Axis::Vertical => Rectangle {
+            x: bounds.x + cross_padding,
+            y: bounds.y + main_padding,
+            width: handle_height,
+            height: (bounds.height - 2.0 * main_padding).max(0.0),
+        },
+    }
 }
 
 pub(crate) fn slider_size(
@@ -1791,13 +1815,15 @@ pub(crate) fn slider_size(
     height: Length,
     handle_height: f32,
 ) -> iced::Size<Length> {
+    let cross = Length::Fixed(state_circle_size(handle_height));
+
     match axis {
         Axis::Horizontal => iced::Size {
             width,
-            height: Length::Fixed(handle_height),
+            height: cross,
         },
         Axis::Vertical => iced::Size {
-            width: Length::Fixed(handle_height),
+            width: cross,
             height,
         },
     }
@@ -1810,13 +1836,11 @@ pub(crate) fn slider_layout(
     handle_height: f32,
     limits: &iced::advanced::layout::Limits,
 ) -> iced::advanced::layout::Node {
+    let cross = Length::Fixed(state_circle_size(handle_height));
+
     match axis {
-        Axis::Horizontal => {
-            iced::advanced::layout::atomic(limits, width, Length::Fixed(handle_height))
-        }
-        Axis::Vertical => {
-            iced::advanced::layout::atomic(limits, Length::Fixed(handle_height), height)
-        }
+        Axis::Horizontal => iced::advanced::layout::atomic(limits, width, cross),
+        Axis::Vertical => iced::advanced::layout::atomic(limits, cross, height),
     }
 }
 
@@ -2128,28 +2152,95 @@ pub(crate) struct RippleLayer {
     pub enabled: bool,
 }
 
+pub(crate) fn draw_slider_state_layers<Renderer>(
+    renderer: &mut Renderer,
+    ripples: [Option<RippleLayer>; 2],
+    focus_ring: Option<(Rectangle, Color)>,
+) where
+    Renderer: text::Renderer + iced_widget::renderer::geometry::Renderer,
+{
+    for layer in ripples.into_iter().flatten() {
+        layer.ripple.draw(
+            renderer,
+            layer.bounds,
+            Radius::from(f32::MAX),
+            layer.layer,
+            layer.enabled,
+        );
+    }
+
+    if let Some((bounds, color)) = focus_ring {
+        renderer.fill_quad(
+            Quad {
+                bounds,
+                border: Border::default()
+                    .rounded(f32::MAX)
+                    .width(FOCUS_RING_WIDTH)
+                    .color(color),
+                ..Quad::default()
+            },
+            Color::TRANSPARENT,
+        );
+    }
+}
+
+fn draw_slider_labels<Renderer>(renderer: &mut Renderer, labels: &[ValueLabel])
+where
+    Renderer: text::Renderer + iced_widget::renderer::geometry::Renderer,
+{
+    for label in labels {
+        let pill = label.pill_rect();
+
+        renderer.fill_quad(
+            Quad {
+                bounds: pill,
+                border: Border::default().rounded(Radius::from(f32::MAX)),
+                ..Quad::default()
+            },
+            label.background,
+        );
+
+        let text_alpha = ((label.scale - LABEL_TEXT_FADE_START)
+            / (1.0 - LABEL_TEXT_FADE_START))
+            .clamp(0.0, 1.0);
+        if text_alpha > 0.0 {
+            renderer.fill_text(
+                Text {
+                    font: renderer.default_font(),
+                    line_height: text::LineHeight::default(),
+                    content: label.content.clone(),
+                    bounds: pill.size(),
+                    size: LABEL_TEXT_SIZE.into(),
+                    align_x: text::Alignment::Center,
+                    align_y: alignment::Vertical::Center,
+                    shaping: text::Shaping::Advanced,
+                    wrapping: text::Wrapping::Word,
+                },
+                pill.center(),
+                Color {
+                    a: label.text_color.a * text_alpha,
+                    ..label.text_color
+                },
+                pill,
+            );
+        }
+    }
+}
+
 pub(crate) struct SliderOverlay {
-    pub ripples: [Option<RippleLayer>; 2],
-    pub focus_ring: Option<(Rectangle, Color)>,
-    pub labels: Vec<ValueLabel>,
-    /// Visible region the overlay is clipped to.
-    pub clip: Rectangle,
+    labels: Vec<ValueLabel>,
+    clip: Rectangle,
 }
 
 impl SliderOverlay {
     fn content_bounds(&self) -> Rectangle {
-        self.ripples
+        self.labels
             .iter()
-            .flatten()
-            .map(|layer| layer.bounds)
-            .chain(self.focus_ring.map(|(bounds, _)| bounds))
-            .chain(self.labels.iter().map(ValueLabel::pill_rect))
+            .map(ValueLabel::pill_rect)
             .reduce(|a, b| a.union(&b))
             .unwrap_or(Rectangle::default())
     }
 
-    /// Restricts the overlay to the part visible inside `viewport`, returning
-    /// `None` when it is scrolled completely out of view.
     fn clipped(mut self, viewport: &Rectangle) -> Option<Self> {
         self.clip = visible_clip(self.content_bounds(), viewport)?;
         Some(self)
@@ -2166,7 +2257,6 @@ where
         _bounds: iced::Size,
     ) -> iced::advanced::layout::Node {
         let bounds = self.content_bounds();
-
         layout::Node::new(bounds.size()).move_to(bounds.position())
     }
 
@@ -2178,74 +2268,9 @@ where
         _layout: layout::Layout<'_>,
         _cursor: mouse::Cursor,
     ) {
-        // Clip interaction visuals to the visible viewport so they do not
-        // linger once the slider is scrolled out of view.
         renderer.with_layer(self.clip, |renderer| {
-            for layer in self.ripples.iter().flatten() {
-                layer.ripple.draw(
-                    renderer,
-                    layer.bounds,
-                    Radius::from(f32::MAX),
-                    layer.layer,
-                    layer.enabled,
-                );
-            }
-
-            if let Some((bounds, color)) = self.focus_ring {
-                renderer.fill_quad(
-                    Quad {
-                        bounds,
-                        border: Border::default()
-                            .rounded(f32::MAX)
-                            .width(FOCUS_RING_WIDTH)
-                            .color(color),
-                        ..Quad::default()
-                    },
-                    Color::TRANSPARENT,
-                );
-            }
+            draw_slider_labels(renderer, &self.labels);
         });
-
-        // Let the value bubble extend beyond the scrollable's viewport. The
-        // renderer still clips it to the window, while clipping it here would
-        // cut it off when the handle is near a viewport edge.
-        for label in &self.labels {
-            let pill = label.pill_rect();
-
-            renderer.fill_quad(
-                Quad {
-                    bounds: pill,
-                    border: Border::default().rounded(Radius::from(f32::MAX)),
-                    ..Quad::default()
-                },
-                label.background,
-            );
-
-            let text_alpha = ((label.scale - LABEL_TEXT_FADE_START)
-                / (1.0 - LABEL_TEXT_FADE_START))
-                .clamp(0.0, 1.0);
-            if text_alpha > 0.0 {
-                renderer.fill_text(
-                    Text {
-                        font: renderer.default_font(),
-                        line_height: text::LineHeight::default(),
-                        content: label.content.clone(),
-                        bounds: pill.size(),
-                        size: LABEL_TEXT_SIZE.into(),
-                        align_x: text::Alignment::Center,
-                        align_y: alignment::Vertical::Center,
-                        shaping: text::Shaping::Advanced,
-                        wrapping: text::Wrapping::Word,
-                    },
-                    pill.center(),
-                    Color {
-                        a: label.text_color.a * text_alpha,
-                        ..label.text_color
-                    },
-                    pill,
-                );
-            }
-        }
     }
 }
 
@@ -2358,68 +2383,36 @@ mod tests {
         assert_eq!(value, Some(100));
     }
 
-    fn ripple_overlay(bounds: Rectangle) -> SliderOverlay {
-        SliderOverlay {
-            ripples: [
-                Some(RippleLayer {
-                    ripple: Ripple::new(),
-                    layer: StateLayer::new(Color::BLACK),
-                    bounds,
-                    enabled: true,
-                }),
-                None,
-            ],
-            focus_ring: None,
-            labels: vec![],
-            clip: Rectangle::default(),
-        }
+    fn contains(outer: Rectangle, inner: Rectangle) -> bool {
+        inner.x >= outer.x
+            && inner.y >= outer.y
+            && inner.x + inner.width <= outer.x + outer.width
+            && inner.y + inner.height <= outer.y + outer.height
     }
 
     #[test]
-    fn overlay_is_hidden_when_scrolled_out_of_view() {
-        let overlay = ripple_overlay(Rectangle {
-            x: 10.0,
-            y: 10.0,
-            width: 48.0,
-            height: 48.0,
-        });
-        let viewport = Rectangle {
-            x: 0.0,
-            y: 200.0,
-            width: 400.0,
-            height: 300.0,
-        };
+    fn state_layers_stay_inside_slider_bounds() {
+        let handle_height = 44.0;
+        for axis in [Axis::Horizontal, Axis::Vertical] {
+            let cross = state_circle_size(handle_height);
+            let widget_bounds = match axis {
+                Axis::Horizontal => Rectangle::new(Point::ORIGIN, iced::Size::new(200.0, cross)),
+                Axis::Vertical => Rectangle::new(Point::ORIGIN, iced::Size::new(cross, 200.0)),
+            };
+            let control = control_bounds(axis, widget_bounds, handle_height);
+            let len = main_len(axis, control);
 
-        assert!(overlay.clipped(&viewport).is_none());
-    }
-
-    #[test]
-    fn overlay_clip_is_intersected_with_viewport() {
-        let overlay = ripple_overlay(Rectangle {
-            x: 10.0,
-            y: 10.0,
-            width: 48.0,
-            height: 48.0,
-        });
-        let viewport = Rectangle {
-            x: 0.0,
-            y: 40.0,
-            width: 400.0,
-            height: 300.0,
-        };
-
-        let clipped = overlay
-            .clipped(&viewport)
-            .expect("partially visible overlay should be kept");
-        assert_eq!(
-            clipped.clip,
-            Rectangle {
-                x: 10.0,
-                y: 40.0,
-                width: 48.0,
-                height: 18.0,
+            for handle_width in [HANDLE_WIDTH_IDLE, HANDLE_WIDTH_DRAGGED] {
+                for factor in [0.0, 0.5, 1.0] {
+                    let center = center_at(len, handle_width, factor);
+                    let circle = handle_circle(axis, control, handle_height, center);
+                    assert!(
+                        contains(widget_bounds, circle),
+                        "state layer {circle:?} escapes {widget_bounds:?} for {axis:?}"
+                    );
+                }
             }
-        );
+        }
     }
 
     #[test]
